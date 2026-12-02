@@ -42,7 +42,11 @@ public sealed record TenantCredential(
     JourneyType JourneyType,
     string ProviderUser,
     string ProviderPass
-);
+)
+{
+    /// <summary>Provedor de biometria da credencial (1.2.0). As credenciais anteriores são da Certiface.</summary>
+    public BiometricProvider Provider { get; init; } = BiometricProvider.CERTIFACE;
+}
 
 public sealed record Tenant(
     Guid Id,
@@ -85,7 +89,25 @@ public sealed record JourneySession(
     DateTimeOffset? RefusalAt,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt
-);
+)
+{
+    /// <summary>Provedor de biometria da jornada (1.2.0).</summary>
+    public BiometricProvider Provider { get; init; } = BiometricProvider.CERTIFACE;
+
+    /// <summary>Variante de faixas de risco pedida no lançamento; nula quando o Tenant não pediu classificação.</summary>
+    public string? RiskVariant { get; init; }
+
+    /// <summary>Faixas da variante copiadas no lançamento.</summary>
+    public IReadOnlyList<RiskBand>? RiskBands { get; init; }
+
+    /// <summary>Resultado padronizado, preenchido quando o provedor responde.</summary>
+    public LivenessResult? LivenessResult { get; init; }
+
+    /// <summary>Nível de risco padronizado, preenchido quando há score e variante.</summary>
+    public RiskLevel? RiskLevel { get; init; }
+
+    public int? RiskScore { get; init; }
+}
 
 public enum CallbackOutboxState
 {

@@ -13,7 +13,8 @@ public static class TenantCallbackPayloadFactory
         JourneySession journey,
         string appkey,
         JsonElement providerResult,
-        string? deviceLocationJson)
+        string? deviceLocationJson,
+        RiskOutcome? outcome = null)
     {
         var codId = CertifaceResultParser.ExtractCodId(providerResult) ?? ExtractFlatCodId(providerResult) ?? 0d;
         var result = new JsonObject
@@ -43,7 +44,14 @@ public static class TenantCallbackPayloadFactory
             ["tenantId"] = journey.Tenant.Id.ToString(),
             ["idExternoCliente"] = journey.Subject.ExternalClientId,
             ["deviceLocation"] = ParseJsonNode(deviceLocationJson),
-            ["result"] = result
+            ["result"] = result,
+            // 1.2.0: resultado padronizado, igual para qualquer provedor. Score e código brutos continuam em "result".
+            ["provider"] = journey.Provider.ToString(),
+            ["riskVariant"] = journey.RiskVariant,
+            ["livenessResult"] = outcome?.LivenessResult?.ToString(),
+            ["riskLevel"] = outcome?.RiskLevel?.ToString(),
+            ["riskScore"] = outcome?.Score,
+            ["documentCaptured"] = false
         };
 
         return payload;

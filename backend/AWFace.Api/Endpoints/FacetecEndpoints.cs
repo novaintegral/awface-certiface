@@ -245,7 +245,8 @@ public static class FacetecEndpoints
             if (codId == 300.1d)
             {
                 await repository.RegisterRejectedLivenessAsync(journey.Id, appkey, engine, response.Body, deviceLocationJson, cancellationToken);
-                await EnqueueTenantWebhookAsync(journey, appkey, requestKey, sdkResult.RootElement, deviceLocationJson, dependencies, cancellationToken);
+                var rejected = await RegisterRiskOutcomeAsync(journey, sdkResult.RootElement, codId, dependencies, cancellationToken);
+                await EnqueueTenantWebhookAsync(journey, appkey, requestKey, sdkResult.RootElement, deviceLocationJson, dependencies, cancellationToken, rejected);
                 logger.LogInformation(
                     "Resposta FaceTec {Engine} 300.1 registrada para JourneyId {JourneyId}. A jornada permanece apta para nova tentativa.",
                     engine,
@@ -265,7 +266,8 @@ public static class FacetecEndpoints
             {
                 await repository.RegisterLivenessSubmissionAsync(journey.Id, appkey, engine, response.Body, deviceLocationJson, cancellationToken);
                 await repository.MarkJourneyCompletedAsync(journey.Id, sdkResult, deviceLocationJson, "completo", cancellationToken, JourneyStatus.FAILED);
-                await EnqueueTenantWebhookAsync(journey, appkey, requestKey, sdkResult.RootElement, deviceLocationJson, dependencies, cancellationToken);
+                var spoof = await RegisterRiskOutcomeAsync(journey, sdkResult.RootElement, codId, dependencies, cancellationToken);
+                await EnqueueTenantWebhookAsync(journey, appkey, requestKey, sdkResult.RootElement, deviceLocationJson, dependencies, cancellationToken, spoof);
                 logger.LogInformation("Resposta FaceTec {Engine} 300.2 finalizou a JourneyId {JourneyId} como bloqueada.", engine, journey.Id);
                 return;
             }
@@ -306,7 +308,8 @@ public static class FacetecEndpoints
             using var documentResult = await dependencies.Certiface.GetDocumentResultAsync(appkey, cancellationToken);
             await repository.MarkJourneyCompletedAsync(journey.Id, documentResult, deviceLocationJson, "completo", cancellationToken, JourneyStatus.COMPLETED);
             await StoreFrontalFaceIfPresentAsync(journey, documentResult.RootElement, dependencies, logger, cancellationToken);
-            await EnqueueTenantWebhookAsync(journey, appkey, requestKey, documentResult.RootElement, deviceLocationJson, dependencies, cancellationToken);
+            var outcome = await RegisterRiskOutcomeAsync(journey, documentResult.RootElement, 200d, dependencies, cancellationToken);
+            await EnqueueTenantWebhookAsync(journey, appkey, requestKey, documentResult.RootElement, deviceLocationJson, dependencies, cancellationToken, outcome);
             logger.LogInformation(
                 "Resposta FaceTec {Engine} codID 200 finalizou a JourneyId {JourneyId}; document/result consultado e webhook enfileirado.",
                 engine,
@@ -324,7 +327,8 @@ public static class FacetecEndpoints
 
             using var fallbackDocument = JsonDocument.Parse(sdkResult.GetRawText());
             await repository.MarkJourneyCompletedAsync(journey.Id, fallbackDocument, deviceLocationJson, "completo", cancellationToken, JourneyStatus.COMPLETED);
-            await EnqueueTenantWebhookAsync(journey, appkey, requestKey, fallbackDocument.RootElement, deviceLocationJson, dependencies, cancellationToken);
+            var fallbackOutcome = await RegisterRiskOutcomeAsync(journey, fallbackDocument.RootElement, 200d, dependencies, cancellationToken);
+            await EnqueueTenantWebhookAsync(journey, appkey, requestKey, fallbackDocument.RootElement, deviceLocationJson, dependencies, cancellationToken, fallbackOutcome);
         }
     }
 
@@ -360,10 +364,32 @@ public static class FacetecEndpoints
         JsonElement providerResult,
         string? deviceLocationJson,
         SubmissionDependencies dependencies,
+        CancellationToken cancellationToken,
+        RiskOutcome? outcome = null)
+    {
+        var payload = TenantCallbackPayloadFactory.Create(journey, appkey, providerResult, deviceLocationJson, outcome);
+        await dependencies.Outbox.EnqueueAsync(journey.Id, $"sdk:{requestKey}", payload, cancellationToken);
+    }
+
+    /// <summary>Calcula e grava o resultado padronizado (1.2.0). Falha na gravação não impede o webhook.</summary>
+    private static async Task<RiskOutcome> RegisterRiskOutcomeAsync(
+        JourneySession journey,
+        JsonElement providerResult,
+        double codId,
+        SubmissionDependencies dependencies,
         CancellationToken cancellationToken)
     {
-        var payload = TenantCallbackPayloadFactory.Create(journey, appkey, providerResult, deviceLocationJson);
-        await dependencies.Outbox.EnqueueAsync(journey.Id, $"sdk:{requestKey}", payload, cancellationToken);
+        var outcome = RiskClassifier.Evaluate(journey, providerResult, codId);
+        try
+        {
+            await dependencies.Repository.SetJourneyRiskOutcomeAsync(journey.Id, outcome.LivenessResult, outcome.Score, outcome.RiskLevel, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            dependencies.LoggerFactory.CreateLogger("AWFace.Risk").LogError(exception, "Falha ao gravar o resultado padronizado da JourneyId {JourneyId}.", journey.Id);
+        }
+
+        return outcome;
     }
 
     private static async Task<AppkeyAccess> AuthorizeAppkeyAsync(

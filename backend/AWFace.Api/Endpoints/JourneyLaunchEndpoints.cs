@@ -49,6 +49,13 @@ public static class JourneyLaunchEndpoints
                 return Results.BadRequest(new[] { new { field = "journeyType", message = "Tipo de jornada não habilitado para este tenant." } });
             }
 
+            // 1.2.0: provedor de biometria e variante de faixas de risco
+            var configuration = await ResolveRiskConfigurationAsync(tenant, request, repository, cancellationToken);
+            if (configuration.Error is not null)
+            {
+                return Results.UnprocessableEntity(configuration.Error);
+            }
+
             var launchToken = CreateLaunchToken();
             var launchTokenHash = HashLaunchToken(launchToken);
             var expiresAt = DateTimeOffset.UtcNow.Add(LaunchTokenLifetime);
@@ -61,7 +68,9 @@ public static class JourneyLaunchEndpoints
                 expiresAt,
                 options.Value.LivenessEngine,
                 userAgent,
-                cancellationToken
+                cancellationToken,
+                configuration.Provider,
+                configuration.Variant
             );
 
             return Results.Ok(new JourneyLaunchResponse(
@@ -99,6 +108,52 @@ public static class JourneyLaunchEndpoints
         }).RequireRateLimiting(PublicRateLimitPolicy);
 
         return app;
+    }
+
+    /// <summary>
+    /// Confere se o Tenant pode atender o provedor e a variante pedidos. O provedor precisa de credencial para o tipo
+    /// de jornada; a variante precisa existir para o provedor e cobrir todo o catálogo de scores.
+    /// </summary>
+    internal static async Task<RiskConfiguration> ResolveRiskConfigurationAsync(
+        Tenant tenant,
+        JourneyLaunchRequest request,
+        AwfaceRepository repository,
+        CancellationToken cancellationToken)
+    {
+        if (!ProviderCatalog.TryParseProvider(request.Provider, out var provider))
+        {
+            return RiskConfiguration.Fail("PROVIDER_NOT_CONFIGURED", $"Provedor de biometria '{request.Provider}' não é suportado.");
+        }
+
+        if (!tenant.Credentials.Any(item => item.JourneyType == request.JourneyType && item.Provider == provider))
+        {
+            return RiskConfiguration.Fail("PROVIDER_NOT_CONFIGURED", $"O Tenant não tem credenciais do provedor {provider} para a jornada {request.JourneyType}.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.RiskVariant))
+        {
+            return new RiskConfiguration(provider, null, null);
+        }
+
+        var variant = await repository.GetRiskVariantAsync(tenant.Id, provider, request.RiskVariant.Trim().ToLowerInvariant(), cancellationToken);
+        if (variant is null)
+        {
+            return RiskConfiguration.Fail("RISK_VARIANT_NOT_FOUND", $"A variante de faixas de risco '{request.RiskVariant}' não existe para o provedor {provider} neste Tenant.");
+        }
+
+        var problems = ProviderCatalog.ValidateCoverage(provider, variant.Bands);
+        if (problems.Count > 0)
+        {
+            return RiskConfiguration.Fail("PROVIDER_NOT_CONFIGURED", $"A variante '{variant.Name}' do provedor {provider} está incompleta: {string.Join(" ", problems)}");
+        }
+
+        return new RiskConfiguration(provider, variant, null);
+    }
+
+    internal sealed record RiskConfiguration(BiometricProvider Provider, RiskVariant? Variant, JourneyLaunchConfigurationError? Error)
+    {
+        public static RiskConfiguration Fail(string code, string message)
+            => new(BiometricProvider.CERTIFACE, null, new JourneyLaunchConfigurationError(code, message));
     }
 
     private static JourneyStartRequest ToStartRequest(JourneyLaunchRequest request)

@@ -1,6 +1,7 @@
 using AWFace.Api.Configuration;
 using AWFace.Api.Contracts;
 using AWFace.Api.Data;
+using AWFace.Api.Domain;
 using AWFace.Api.Security;
 using Microsoft.Extensions.Options;
 
@@ -69,7 +70,70 @@ public static class AdminEndpoints
             }
 
             var tenant = await repository.UpsertTenantAsync(request, cancellationToken);
+            if (request.Id is null)
+            {
+                // Tenant novo nasce com as variantes "padrao" e "restrito" da Certiface.
+                await repository.EnsureDefaultRiskVariantsAsync(tenant.Id, cancellationToken);
+            }
+
             return Results.Ok(TenantAdminResponse.From(tenant));
+        });
+
+        group.MapGet("/providers", () =>
+            Results.Ok(Enum.GetValues<BiometricProvider>().Select(p => new ProviderCatalogResponse(p, ProviderCatalog.Scores(p)))));
+
+        group.MapGet("/tenants/{tenantId:guid}/risk-variants", async (
+            Guid tenantId,
+            AwfaceRepository repository,
+            CancellationToken cancellationToken) =>
+        {
+            if (await repository.GetTenantByIdAsync(tenantId, cancellationToken) is null)
+            {
+                return Results.NotFound();
+            }
+
+            var variants = await repository.ListRiskVariantsAsync(tenantId, cancellationToken);
+            return Results.Ok(variants.Select(RiskVariantResponse.From));
+        });
+
+        group.MapPut("/tenants/{tenantId:guid}/risk-variants/{provider}/{name}", async (
+            Guid tenantId,
+            string provider,
+            string name,
+            RiskVariantUpsertRequest request,
+            AwfaceRepository repository,
+            CancellationToken cancellationToken) =>
+        {
+            if (await repository.GetTenantByIdAsync(tenantId, cancellationToken) is null)
+            {
+                return Results.NotFound();
+            }
+
+            var errors = ValidateRiskVariant(provider, name, request, out var parsedProvider, out var bands);
+            if (errors.Count > 0)
+            {
+                return Results.BadRequest(errors);
+            }
+
+            var variant = await repository.UpsertRiskVariantAsync(tenantId, parsedProvider, name, bands, cancellationToken);
+            return Results.Ok(RiskVariantResponse.From(variant));
+        });
+
+        group.MapDelete("/tenants/{tenantId:guid}/risk-variants/{provider}/{name}", async (
+            Guid tenantId,
+            string provider,
+            string name,
+            AwfaceRepository repository,
+            CancellationToken cancellationToken) =>
+        {
+            if (!ProviderCatalog.TryParseProvider(provider, out var parsedProvider))
+            {
+                return Results.NotFound();
+            }
+
+            return await repository.DeleteRiskVariantAsync(tenantId, parsedProvider, name, cancellationToken)
+                ? Results.NoContent()
+                : Results.NotFound();
         });
 
         group.MapPatch("/tenants/{tenantId:guid}/status", async (
@@ -83,6 +147,36 @@ public static class AdminEndpoints
         });
 
         return app;
+    }
+
+    /// <summary>A variante só é gravada completa: cada score do catálogo do provedor com exatamente um nível.</summary>
+    internal static List<object> ValidateRiskVariant(
+        string provider,
+        string name,
+        RiskVariantUpsertRequest request,
+        out BiometricProvider parsedProvider,
+        out IReadOnlyList<RiskBand> bands)
+    {
+        var errors = new List<object>();
+        bands = (request.Bands ?? []).Select(b => new RiskBand(b.Score, b.RiskLevel)).ToList();
+
+        if (!ProviderCatalog.TryParseProvider(provider, out parsedProvider) || string.IsNullOrWhiteSpace(provider))
+        {
+            errors.Add(new { field = "provider", message = $"Provedor de biometria '{provider}' não é suportado." });
+            return errors;
+        }
+
+        if (!ProviderCatalog.IsValidVariantName(name))
+        {
+            errors.Add(new { field = "name", message = "Use letras minúsculas sem acento, números, hífen ou sublinhado (até 40 caracteres)." });
+        }
+
+        foreach (var problem in ProviderCatalog.ValidateCoverage(parsedProvider, bands))
+        {
+            errors.Add(new { field = "bands", message = problem });
+        }
+
+        return errors;
     }
 
     private static List<object> ValidateTenant(TenantUpsertRequest request)

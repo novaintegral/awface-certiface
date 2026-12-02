@@ -270,7 +270,9 @@ public sealed partial class AwfaceRepository
         DateTimeOffset launchExpiresAt,
         LivenessEngine livenessEngine,
         string? userAgent,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        BiometricProvider provider = BiometricProvider.CERTIFACE,
+        RiskVariant? riskVariant = null)
     {
         await using var connection = await _db.OpenConnectionAsync(cancellationToken);
         var journeyId = Guid.NewGuid();
@@ -280,15 +282,20 @@ public sealed partial class AwfaceRepository
                 id, tenant_id, journey_type, liveness_engine, cpf_hash, cpf_ciphertext, full_name_ciphertext,
                 birth_date_ciphertext, external_client_id, status, user_agent,
                 launch_token_hash, launch_expires_at, host_reference, host_metadata,
+                provider, risk_variant, risk_bands,
                 created_at, updated_at
             )
             values (
                 @id, @tenant_id, cast(@journey_type as journey_type), @liveness_engine, @cpf_hash, @cpf_ciphertext, @full_name_ciphertext,
                 @birth_date_ciphertext, @external_client_id, 'CREATED', @user_agent,
                 @launch_token_hash, @launch_expires_at, @host_reference, cast(@host_metadata as jsonb),
+                @provider, @risk_variant, cast(@risk_bands as jsonb),
                 now(), now()
             )
             """;
+        command.Parameters.AddWithValue("provider", provider.ToString());
+        command.Parameters.AddWithValue("risk_variant", (object?)riskVariant?.Name ?? DBNull.Value);
+        command.Parameters.AddWithValue("risk_bands", NpgsqlDbType.Text, riskVariant is null ? (object)DBNull.Value : SerializeBands(riskVariant.Bands));
         command.Parameters.AddWithValue("id", journeyId);
         command.Parameters.AddWithValue("tenant_id", tenant.Id);
         command.Parameters.AddWithValue("journey_type", request.JourneyType.ToString());
@@ -1031,7 +1038,7 @@ public sealed partial class AwfaceRepository
     {
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            select id, journey_type::text, provider_user, provider_pass_ciphertext
+            select id, journey_type::text, provider_user, provider_pass_ciphertext, provider
             from awface_tenant_liveness_credential
             where tenant_id = @tenant_id
             order by journey_type
@@ -1047,7 +1054,10 @@ public sealed partial class AwfaceRepository
                 Enum.Parse<JourneyType>(reader.GetString(1)),
                 reader.GetString(2),
                 _protector.Unprotect(reader.GetString(3))
-            ));
+            )
+            {
+                Provider = Enum.Parse<BiometricProvider>(reader.GetString(4))
+            });
         }
 
         return credentials;
@@ -1102,7 +1112,7 @@ public sealed partial class AwfaceRepository
             reader.GetFieldValue<DateTimeOffset>(27)
         );
 
-        return new JourneySession(
+        var session = new JourneySession(
             reader.GetGuid(0),
             tenant,
             Enum.Parse<JourneyType>(reader.GetString(1)),
@@ -1120,6 +1130,16 @@ public sealed partial class AwfaceRepository
             reader.GetFieldValue<DateTimeOffset>(8),
             reader.GetFieldValue<DateTimeOffset>(9)
         );
+
+        return session with
+        {
+            Provider = reader.IsDBNull(31) ? BiometricProvider.CERTIFACE : Enum.Parse<BiometricProvider>(reader.GetString(31)),
+            RiskVariant = reader.IsDBNull(32) ? null : reader.GetString(32),
+            RiskBands = reader.IsDBNull(33) ? null : DeserializeBands(reader.GetString(33)),
+            LivenessResult = reader.IsDBNull(34) ? null : Enum.Parse<LivenessResult>(reader.GetString(34)),
+            RiskLevel = reader.IsDBNull(35) ? null : Enum.Parse<RiskLevel>(reader.GetString(35)),
+            RiskScore = reader.IsDBNull(36) ? null : reader.GetInt32(36)
+        };
     }
 
     private static void AddJsonParameter(NpgsqlCommand command, string name, JsonElement root, string propertyName)
@@ -1346,7 +1366,8 @@ public sealed partial class AwfaceRepository
                    where consent.journey_id = j.id
                      and consent.decision = 'REFUSED'
                ) as refusal_at,
-               j.liveness_engine
+               j.liveness_engine,
+               j.provider, j.risk_variant, j.risk_bands::text, j.liveness_result, j.risk_level, j.risk_score
         from awface_liveness_journey j
         join awface_tenant t on t.id = j.tenant_id
         """;

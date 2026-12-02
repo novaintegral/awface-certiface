@@ -9,7 +9,25 @@ e o projeto utiliza [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ### Adicionado
 
-- Espaço reservado para mudanças da próxima release.
+- Provedor de biometria por jornada (`provider`, hoje só `CERTIFACE`) e por
+  credencial do Tenant.
+- Variantes de risco por Tenant e provedor (`awface_risk_variant` /
+  `awface_risk_band`): cada score do catálogo do provedor recebe um nível
+  `LOW`, `MEDIUM` ou `HIGH`. Tenants novos e existentes recebem as variantes
+  `padrao` e `restrito`.
+- Administração: `GET /api/awface/admin/providers`,
+  `GET /api/awface/admin/tenants/{id}/risk-variants`,
+  `PUT|DELETE /api/awface/admin/tenants/{id}/risk-variants/{provider}/{name}`
+  (a variante só é aceita se cobrir todos os scores do provedor).
+- Lançamento de jornada aceita `provider` e `riskVariant`; as faixas da
+  variante são copiadas para a jornada. Configuração ausente ou incompleta
+  retorna `422` com `PROVIDER_NOT_CONFIGURED` ou `RISK_VARIANT_NOT_FOUND`.
+- Resultado padronizado gravado na jornada (`liveness_result`, `risk_score`,
+  `risk_level`) e enviado no webhook: `provider`, `riskVariant`,
+  `livenessResult` (`PASSED`, `FAILED`, `SPOOF_SUSPECTED`), `riskLevel`,
+  `riskScore` e `documentCaptured`. O conteúdo bruto do provedor continua em
+  `result`.
+- Migração `202612010001_risk_variants` (aplicada na subida da API).
 
 ## [1.1.2] - 2026-10-28
 

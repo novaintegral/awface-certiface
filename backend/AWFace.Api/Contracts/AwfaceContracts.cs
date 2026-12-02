@@ -105,6 +105,10 @@ public sealed record JourneyStartRequest(
     string ExternalClientId
 );
 
+/// <summary>
+/// Lançamento de jornada pelo sistema do Tenant. <see cref="Provider"/> (padrão CERTIFACE) e <see cref="RiskVariant"/>
+/// (variante de faixas de risco do Tenant) foram incluídos na 1.2.0; sem <see cref="RiskVariant"/> não há classificação de risco.
+/// </summary>
 public sealed record JourneyLaunchRequest(
     string IntegrationToken,
     JourneyType JourneyType,
@@ -113,8 +117,43 @@ public sealed record JourneyLaunchRequest(
     DateOnly BirthDate,
     string ExternalClientId,
     string? HostReference,
-    object? Metadata
+    object? Metadata,
+    string? Provider = null,
+    string? RiskVariant = null
 );
+
+/// <summary>Erro de configuração do Tenant para a jornada pedida (HTTP 422).</summary>
+public sealed record JourneyLaunchConfigurationError(string Code, string Message);
+
+/// <summary>Faixa de risco (score do provedor → nível) usada na administração das variantes.</summary>
+public sealed record RiskBandDto(int Score, RiskLevel RiskLevel);
+
+public sealed record RiskVariantUpsertRequest(IReadOnlyList<RiskBandDto> Bands);
+
+public sealed record RiskVariantResponse(
+    BiometricProvider Provider,
+    string Name,
+    IReadOnlyList<RiskBandDto> Bands,
+    bool Complete,
+    IReadOnlyList<string> Problems,
+    DateTimeOffset UpdatedAt
+)
+{
+    public static RiskVariantResponse From(RiskVariant variant)
+    {
+        var problems = ProviderCatalog.ValidateCoverage(variant.Provider, variant.Bands);
+        return new RiskVariantResponse(
+            variant.Provider,
+            variant.Name,
+            variant.Bands.OrderBy(b => b.Score).Select(b => new RiskBandDto(b.Score, b.Level)).ToList(),
+            problems.Count == 0,
+            problems,
+            variant.UpdatedAt);
+    }
+}
+
+/// <summary>Catálogo do provedor para a tela de administração: scores possíveis.</summary>
+public sealed record ProviderCatalogResponse(BiometricProvider Provider, IReadOnlyList<int> Scores);
 
 public sealed record JourneyLaunchResponse(
     Guid JourneyId,

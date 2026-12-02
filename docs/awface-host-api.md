@@ -48,6 +48,8 @@ Request:
   "birthDate": "1979-05-28",
   "externalClientId": "123456",
   "hostReference": "document-789",
+  "provider": "CERTIFACE",
+  "riskVariant": "padrao",
   "metadata": {
     "documentId": "document-789",
     "contractId": "contract-456"
@@ -65,6 +67,10 @@ Campos:
 - `externalClientId`: identificador do usuário/processo no Host.
 - `hostReference`: referência opcional do Host.
 - `metadata`: objeto opcional com dados auxiliares do Host.
+- `provider` (1.2.0, opcional): provedor de biometria. Ausente = `CERTIFACE`.
+- `riskVariant` (1.2.0, opcional): nome da variante de risco do Tenant (ex.: `padrao`, `restrito`).
+  Quando informado, as faixas da variante são copiadas para a jornada e o webhook traz `riskLevel`.
+  Alterações posteriores na variante não afetam jornadas já lançadas.
 
 Response `200`:
 
@@ -88,6 +94,9 @@ Observações:
 Erros comuns:
 
 - `400`: dados inválidos, Tenant não encontrado, Tenant bloqueado/cancelado ou tipo de jornada não habilitado.
+- `422` (1.2.0): configuração de risco ausente. Corpo `{ "code": "...", "message": "..." }` com
+  `PROVIDER_NOT_CONFIGURED` (provedor desconhecido, sem credencial ativa no Tenant ou variante incompleta) ou
+  `RISK_VARIANT_NOT_FOUND` (variante inexistente para o Tenant e provedor).
 
 ## 2. Consultar resultado da prova de vida
 
@@ -239,9 +248,24 @@ Payload:
     "protocol": "202600287025",
     "retry": false,
     "launchId": "0d973a04-df4f-42a5-ab24-b0ac07d0e375"
-  }
+  },
+  "provider": "CERTIFACE",
+  "riskVariant": "padrao",
+  "livenessResult": "PASSED",
+  "riskLevel": "LOW",
+  "riskScore": 300,
+  "documentCaptured": false
 }
 ```
+
+Resultado padronizado (1.2.0), igual para qualquer provedor:
+
+- `livenessResult`: `PASSED`, `FAILED` (captura reprovada, nova tentativa permitida) ou `SPOOF_SUSPECTED`
+  (suspeita de fraude). `null` para código desconhecido do provedor.
+- `riskScore`: score do bureau de faces (Certiface: `certifaceID.score`). Só preenchido quando `PASSED`.
+- `riskLevel`: `LOW`, `MEDIUM` ou `HIGH`, pela variante copiada para a jornada. `null` quando não houve
+  `PASSED`, quando a jornada foi lançada sem `riskVariant` ou quando o score não está no catálogo.
+- `documentCaptured`: indica se a foto do documento foi capturada (sempre `false` até a captura de documento).
 
 Observações:
 

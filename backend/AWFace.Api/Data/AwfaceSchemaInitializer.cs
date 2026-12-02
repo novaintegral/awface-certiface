@@ -305,6 +305,13 @@ public sealed class AwfaceSchemaInitializer
             MigrationSql.SecurityReliability,
             cancellationToken
         );
+        await ApplyMigrationAsync(
+            connection,
+            MigrationSql.RiskVariantsId,
+            MigrationSql.RiskVariantsDescription,
+            MigrationSql.RiskVariants,
+            cancellationToken
+        );
         _logger.LogInformation("Schema AWFace verificado e migrations aplicadas.");
     }
 
