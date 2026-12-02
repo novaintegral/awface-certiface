@@ -31,6 +31,15 @@ export class JourneyLaunchComponent implements OnInit {
     this.awfaceService.consumeJourneyLaunch(launchToken).subscribe({
       next: session => {
         this.session = session;
+        if (session.status === 'AWAITING_DOCUMENT') {
+          // 1.2.0: retomada pelo link dentro do prazo; a prova de vida já foi aprovada.
+          if (session.documentDeadlineAt) {
+            this.awfaceService.saveDocumentDeadline(session.documentDeadlineAt);
+          }
+          this.router.navigateByUrl('/journey-document');
+          return;
+        }
+
         this.status = 'consent';
         this.title = 'Você autoriza o uso da sua biometria facial?';
         this.message = 'Precisamos da sua permissão para iniciar a prova de vida.';

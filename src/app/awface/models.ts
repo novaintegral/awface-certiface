@@ -36,8 +36,33 @@ export interface AwfaceTenant {
   callbackOAuthClientSecret?: string;
   hasCallbackOAuthClientSecret?: boolean;
   credentials: AwfaceLivenessCredential[];
+  /** 1.2.0: prazo (min) para enviar o documento na jornada com documento. 5 a 60, padrão 15. */
+  documentCaptureMinutes?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** 1.2.0: variantes de risco por Tenant e provedor. */
+export type AwfaceBiometricProvider = 'CERTIFACE';
+export type AwfaceRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface AwfaceRiskBand {
+  score: number;
+  riskLevel: AwfaceRiskLevel;
+}
+
+export interface AwfaceRiskVariant {
+  provider: AwfaceBiometricProvider;
+  name: string;
+  bands: AwfaceRiskBand[];
+  complete: boolean;
+  problems: string[];
+  updatedAt?: string;
+}
+
+export interface AwfaceProviderCatalog {
+  provider: AwfaceBiometricProvider;
+  scores: number[];
 }
 
 export interface AwfaceJourneySubject {
@@ -89,7 +114,9 @@ export interface AwfaceJourneySession {
   /** Token da sessão da jornada, enviado no header X-AWFace-Journey-Token. */
   sessionToken?: string;
   sessionTokenExpiresAt?: string;
-  status: 'CREATED' | 'CONSENT_ACCEPTED' | 'CONSENT_REFUSED' | 'APPKEY_CREATED' | 'LIVENESS_STARTED' | 'COMPLETED' | 'FAILED';
+  status: 'CREATED' | 'CONSENT_ACCEPTED' | 'CONSENT_REFUSED' | 'APPKEY_CREATED' | 'LIVENESS_STARTED' | 'COMPLETED' | 'FAILED' | 'AWAITING_DOCUMENT';
+  /** 1.2.0: prazo para enviar o documento, quando a jornada está em AWAITING_DOCUMENT. */
+  documentDeadlineAt?: string | null;
   appkey?: string;
   consentAt?: string;
   refusalAt?: string;
@@ -115,13 +142,25 @@ export interface AwfaceAdminLoginResponse {
 }
 
 /** DEFERRED: prova de vida concluída; a entrega ao sistema de origem segue em retentativa automática. */
-export type AwfaceCompletionStatus = 'PENDING' | 'SUCCESS' | 'DEFERRED' | 'FAILED';
+export type AwfaceCompletionStatus = 'PENDING' | 'SUCCESS' | 'DEFERRED' | 'FAILED' | 'AWAITING_DOCUMENT';
+
+/** 1.2.0: documentos aceitos na etapa de documento. */
+export type AwfaceDocumentType = 'RG' | 'CNH';
+
+export interface AwfaceDocumentUploadRequest {
+  documentType: AwfaceDocumentType;
+  /** Foto em base64 (data URL JPEG/PNG). */
+  front: string;
+  back: string;
+}
 
 export interface AwfaceCompletionResult {
   status: AwfaceCompletionStatus;
   message: string;
   callbackStatus?: number;
   deliveredAt?: string;
+  /** 1.2.0: presente quando status = AWAITING_DOCUMENT. */
+  documentDeadlineAt?: string | null;
 }
 
 export const AWFACE_JOURNEY_LABELS: Record<AwfaceJourneyType, string> = {

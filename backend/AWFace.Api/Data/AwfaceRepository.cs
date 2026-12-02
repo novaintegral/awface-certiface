@@ -30,7 +30,7 @@ public sealed partial class AwfaceRepository
             select id, name, integration_token, status::text, terms_url, privacy_url, logo_base64,
                    theme, primary_color, secondary_color, callback_url, secure_callback_token,
                    callback_oauth_enabled, callback_oauth_token_url, callback_oauth_client_id, callback_oauth_client_secret_ciphertext,
-                   created_at, updated_at
+                   created_at, updated_at, document_capture_minutes
             from awface_tenant
             order by created_at desc
             """;
@@ -97,13 +97,13 @@ public sealed partial class AwfaceRepository
                     id, name, integration_token, status, terms_url, privacy_url, logo_base64,
                     theme, primary_color, secondary_color, callback_url, secure_callback_token,
                     callback_oauth_enabled, callback_oauth_token_url, callback_oauth_client_id, callback_oauth_client_secret_ciphertext,
-                    created_at, updated_at
+                    document_capture_minutes, created_at, updated_at
                 )
                 values (
                     @id, @name, @integration_token, cast(@status as tenant_status), @terms_url, @privacy_url, @logo_base64,
                     @theme, @primary_color, @secondary_color, @callback_url, @secure_callback_token,
                     @callback_oauth_enabled, @callback_oauth_token_url, @callback_oauth_client_id, @callback_oauth_client_secret_ciphertext,
-                    now(), now()
+                    @document_capture_minutes, now(), now()
                 )
                 on conflict (id) do update set
                     name = excluded.name,
@@ -121,6 +121,7 @@ public sealed partial class AwfaceRepository
                     callback_oauth_token_url = excluded.callback_oauth_token_url,
                     callback_oauth_client_id = excluded.callback_oauth_client_id,
                     callback_oauth_client_secret_ciphertext = excluded.callback_oauth_client_secret_ciphertext,
+                    document_capture_minutes = excluded.document_capture_minutes,
                     updated_at = now()
                 """;
             command.Parameters.AddWithValue("id", tenantId);
@@ -139,6 +140,9 @@ public sealed partial class AwfaceRepository
             command.Parameters.AddWithValue("callback_oauth_token_url", (object?)NormalizeOptional(request.CallbackOAuthTokenUrl) ?? DBNull.Value);
             command.Parameters.AddWithValue("callback_oauth_client_id", (object?)NormalizeOptional(request.CallbackOAuthClientId) ?? DBNull.Value);
             command.Parameters.AddWithValue("callback_oauth_client_secret_ciphertext", ProtectOptional(oauthClientSecret));
+            command.Parameters.AddWithValue(
+                "document_capture_minutes",
+                request.DocumentCaptureMinutes ?? existingTenant?.DocumentCaptureMinutes ?? Tenant.DefaultDocumentCaptureMinutes);
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -973,7 +977,7 @@ public sealed partial class AwfaceRepository
             select id, name, integration_token, status::text, terms_url, privacy_url, logo_base64,
                    theme, primary_color, secondary_color, callback_url, secure_callback_token,
                    callback_oauth_enabled, callback_oauth_token_url, callback_oauth_client_id, callback_oauth_client_secret_ciphertext,
-                   created_at, updated_at
+                   created_at, updated_at, document_capture_minutes
             from awface_tenant
             where integration_token = @integration_token
             """;
@@ -996,7 +1000,7 @@ public sealed partial class AwfaceRepository
             select id, name, integration_token, status::text, terms_url, privacy_url, logo_base64,
                    theme, primary_color, secondary_color, callback_url, secure_callback_token,
                    callback_oauth_enabled, callback_oauth_token_url, callback_oauth_client_id, callback_oauth_client_secret_ciphertext,
-                   created_at, updated_at
+                   created_at, updated_at, document_capture_minutes
             from awface_tenant
             where id = @id
             """;
@@ -1085,7 +1089,10 @@ public sealed partial class AwfaceRepository
             credentials,
             reader.GetFieldValue<DateTimeOffset>(16),
             reader.GetFieldValue<DateTimeOffset>(17)
-        );
+        )
+        {
+            DocumentCaptureMinutes = reader.GetInt32(18)
+        };
     }
 
     private JourneySession ReadJourney(NpgsqlDataReader reader, IReadOnlyList<TenantCredential> credentials)
@@ -1110,7 +1117,10 @@ public sealed partial class AwfaceRepository
             credentials,
             reader.GetFieldValue<DateTimeOffset>(26),
             reader.GetFieldValue<DateTimeOffset>(27)
-        );
+        )
+        {
+            DocumentCaptureMinutes = reader.GetInt32(37)
+        };
 
         var session = new JourneySession(
             reader.GetGuid(0),
@@ -1138,7 +1148,10 @@ public sealed partial class AwfaceRepository
             RiskBands = reader.IsDBNull(33) ? null : DeserializeBands(reader.GetString(33)),
             LivenessResult = reader.IsDBNull(34) ? null : Enum.Parse<LivenessResult>(reader.GetString(34)),
             RiskLevel = reader.IsDBNull(35) ? null : Enum.Parse<RiskLevel>(reader.GetString(35)),
-            RiskScore = reader.IsDBNull(36) ? null : reader.GetInt32(36)
+            RiskScore = reader.IsDBNull(36) ? null : reader.GetInt32(36),
+            DocumentDeadlineAt = reader.IsDBNull(38) ? null : reader.GetFieldValue<DateTimeOffset>(38),
+            DocumentOutcome = reader.IsDBNull(39) ? null : Enum.Parse<DocumentOutcome>(reader.GetString(39)),
+            DocumentType = reader.IsDBNull(40) ? null : Enum.Parse<DocumentType>(reader.GetString(40))
         };
     }
 
@@ -1367,7 +1380,8 @@ public sealed partial class AwfaceRepository
                      and consent.decision = 'REFUSED'
                ) as refusal_at,
                j.liveness_engine,
-               j.provider, j.risk_variant, j.risk_bands::text, j.liveness_result, j.risk_level, j.risk_score
+               j.provider, j.risk_variant, j.risk_bands::text, j.liveness_result, j.risk_level, j.risk_score,
+               t.document_capture_minutes, j.document_deadline_at, j.document_outcome, j.document_type
         from awface_liveness_journey j
         join awface_tenant t on t.id = j.tenant_id
         """;

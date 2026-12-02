@@ -62,6 +62,9 @@
             <li class="nav-item">
               <button type="button" class="nav-link" [class.active]="activeTab === 'credentials'" (click)="activeTab = 'credentials'">Jornadas</button>
             </li>
+            <li class="nav-item">
+              <button type="button" class="nav-link" [class.active]="activeTab === 'risk'" (click)="openRiskTab()">Risco</button>
+            </li>
           </ul>
 
           <section class="form-section" *ngIf="activeTab === 'identity'">
@@ -257,8 +260,76 @@
                     [placeholder]="getCredential(journey.value).hasProviderPass ? 'Mantida — preencha apenas para alterar' : ''"
                   />
                 </div>
+                <div class="col-12 col-xl-6" *ngIf="journey.value === 'LIVENESS_FACE_BUREAU_DOCUMENT'">
+                  <label class="form-label" for="documentCaptureMinutes">Prazo para enviar o documento (minutos)</label>
+                  <input
+                    id="documentCaptureMinutes"
+                    class="form-control"
+                    name="documentCaptureMinutes"
+                    type="number"
+                    min="5"
+                    max="60"
+                    step="1"
+                    [(ngModel)]="selectedTenant.documentCaptureMinutes"
+                  />
+                  <div class="form-text">De 5 a 60 minutos após a prova de vida aprovada. Vencido o prazo, o webhook sai com <code>documentOutcome = TIMEOUT</code>.</div>
+                </div>
               </div>
             </div>
+          </section>
+
+          <section class="credentials-section" *ngIf="activeTab === 'risk'">
+            <div class="section-title">
+              <h3>Variantes de risco</h3>
+              <p>Nível de risco de cada score do bureau de faces. O sistema de origem escolhe a variante no lançamento da jornada (<code>riskVariant</code>).</p>
+            </div>
+
+            <p class="text-muted" *ngIf="!selectedTenant.id">Salve o tenant antes de configurar as variantes de risco.</p>
+
+            <ng-container *ngIf="selectedTenant.id">
+              <div class="credential-card" *ngFor="let variant of riskVariants">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <strong>{{ variant.name }} <span class="text-muted fw-normal">· {{ variant.provider }}</span></strong>
+                  <span class="badge rounded-pill" [ngClass]="variant.complete ? 'text-bg-success' : 'text-bg-warning'">
+                    {{ variant.complete ? 'Completa' : 'Incompleta' }}
+                  </span>
+                </div>
+
+                <div class="row g-2">
+                  <div class="col-6 col-md-4 col-xl-3" *ngFor="let band of variant.bands">
+                    <label class="form-label mb-1" [for]="'band-' + variant.name + '-' + band.score">Score {{ band.score }}</label>
+                    <select
+                      class="form-select form-select-sm"
+                      [id]="'band-' + variant.name + '-' + band.score"
+                      [name]="'band-' + variant.name + '-' + band.score"
+                      [(ngModel)]="band.riskLevel"
+                    >
+                      <option *ngFor="let level of riskLevels" [ngValue]="level.value">{{ level.label }}</option>
+                    </select>
+                  </div>
+                </div>
+
+                <p class="small text-warning mt-2 mb-0" *ngFor="let problem of variant.problems">{{ problem }}</p>
+
+                <div class="d-flex gap-2 mt-3">
+                  <button type="button" class="btn btn-sm btn-primary" (click)="saveRiskVariant(variant)">Salvar variante</button>
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="deleteRiskVariant(variant)">Excluir</button>
+                </div>
+              </div>
+
+              <div class="d-flex flex-column flex-sm-row gap-2 mt-3">
+                <input
+                  class="form-control"
+                  name="newVariantName"
+                  placeholder="Nome da nova variante (ex.: rigorosa)"
+                  [(ngModel)]="newVariantName"
+                  autocomplete="off"
+                />
+                <button type="button" class="btn btn-outline-primary" (click)="addRiskVariant()">Nova variante</button>
+              </div>
+
+              <div class="alert alert-info compact-alert mt-3" role="status" *ngIf="riskMessage">{{ riskMessage }}</div>
+            </ng-container>
           </section>
 
           <div class="alert alert-success compact-alert" role="status" *ngIf="message">{{ message }}</div>

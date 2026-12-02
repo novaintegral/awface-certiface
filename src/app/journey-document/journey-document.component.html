@@ -1,0 +1,68 @@
+<main class="document-page" [ngStyle]="awfaceService.getTenantThemeStyle(session?.tenant)">
+  <section class="document-panel">
+    <img class="tenant-logo" [src]="getTenantLogo()" [alt]="session?.tenant?.name || 'AWFace'" />
+
+    <ng-container *ngIf="step !== 'closed'">
+      <p class="eyebrow">Prova de vida concluída</p>
+      <h1>Agora, fotografe seu documento</h1>
+      <p class="lead">Use o RG ou a CNH física. Fotografe a frente e o verso, sobre uma superfície lisa e bem iluminada.</p>
+
+      <p class="countdown" *ngIf="remainingSeconds !== null" [class.low]="lowTime" aria-live="polite">
+        Tempo restante: <strong>{{ remainingLabel }}</strong>
+      </p>
+    </ng-container>
+
+    <ng-container *ngIf="step === 'capture' || step === 'sending'">
+      <fieldset class="type-choice" [disabled]="step === 'sending'">
+        <legend>Qual documento você vai enviar?</legend>
+        <button type="button" [class.selected]="documentType === 'RG'" (click)="selectType('RG')">RG</button>
+        <button type="button" [class.selected]="documentType === 'CNH'" (click)="selectType('CNH')">CNH</button>
+      </fieldset>
+
+      <div class="sides" *ngIf="documentType">
+        <div class="side" *ngFor="let side of sides">
+          <p class="side-label">{{ sideLabel(side) }}</p>
+
+          <div class="preview" *ngIf="images[side] as image; else capture">
+            <img [src]="image" [alt]="sideLabel(side)" />
+            <button type="button" class="link-action" [disabled]="step === 'sending'" (click)="removeImage(side)">Fotografar de novo</button>
+          </div>
+
+          <ng-template #capture>
+            <label class="capture-box" [class.busy]="processing[side]">
+              <input type="file" accept="image/jpeg,image/png" capture="environment"
+                [disabled]="step === 'sending' || processing[side]"
+                (change)="onFileSelected(side, $event)" />
+              <span>{{ processing[side] ? 'Preparando foto…' : 'Tirar foto' }}</span>
+            </label>
+          </ng-template>
+        </div>
+      </div>
+
+      <p class="error" *ngIf="errorMessage" role="alert">{{ errorMessage }}</p>
+
+      <div class="actions">
+        <button type="button" class="primary-action" [disabled]="!canSend" (click)="send()">
+          {{ step === 'sending' ? 'Enviando…' : 'Enviar documento' }}
+        </button>
+        <button type="button" class="link-action" [disabled]="step === 'sending'" (click)="askDecline()">
+          Não estou com o documento agora
+        </button>
+      </div>
+    </ng-container>
+
+    <div class="decline" *ngIf="step === 'confirmDecline'">
+      <p>Sem o documento, o processo seguirá para análise manual e pode demorar mais. Deseja continuar sem enviar?</p>
+      <div class="actions">
+        <button type="button" class="primary-action" (click)="cancelDecline()">Vou fotografar o documento</button>
+        <button type="button" class="secondary-action" (click)="confirmDecline()">Continuar sem o documento</button>
+      </div>
+    </div>
+
+    <div class="closed" *ngIf="step === 'closed'">
+      <div class="closed-icon" aria-hidden="true">!</div>
+      <h1>{{ closedTitle }}</h1>
+      <p class="lead">{{ closedMessage }}</p>
+    </div>
+  </section>
+</main>

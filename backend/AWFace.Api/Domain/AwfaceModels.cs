@@ -28,7 +28,25 @@ public enum JourneyStatus
     APPKEY_CREATED,
     LIVENESS_STARTED,
     COMPLETED,
-    FAILED
+    FAILED,
+
+    /// <summary>1.2.0: prova de vida aprovada, aguardando a foto do documento (jornada LIVENESS_FACE_BUREAU_DOCUMENT).</summary>
+    AWAITING_DOCUMENT
+}
+
+/// <summary>Como terminou a etapa de documento (1.2.0).</summary>
+public enum DocumentOutcome
+{
+    CAPTURED,
+    DECLINED,
+    TIMEOUT
+}
+
+/// <summary>Tipo de documento aceito na captura (1.2.0).</summary>
+public enum DocumentType
+{
+    RG,
+    CNH
 }
 
 public enum ConsentDecision
@@ -68,7 +86,15 @@ public sealed record Tenant(
     IReadOnlyList<TenantCredential> Credentials,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt
-);
+)
+{
+    public const int DefaultDocumentCaptureMinutes = 15;
+    public const int MinDocumentCaptureMinutes = 5;
+    public const int MaxDocumentCaptureMinutes = 60;
+
+    /// <summary>Prazo para enviar o documento após a prova de vida aprovada (1.2.0).</summary>
+    public int DocumentCaptureMinutes { get; init; } = DefaultDocumentCaptureMinutes;
+}
 
 public sealed record JourneySubject(
     string Cpf,
@@ -107,6 +133,13 @@ public sealed record JourneySession(
     public RiskLevel? RiskLevel { get; init; }
 
     public int? RiskScore { get; init; }
+
+    /// <summary>Prazo da etapa de documento; preenchido quando a jornada entra em AWAITING_DOCUMENT.</summary>
+    public DateTimeOffset? DocumentDeadlineAt { get; init; }
+
+    public DocumentOutcome? DocumentOutcome { get; init; }
+
+    public DocumentType? DocumentType { get; init; }
 }
 
 public enum CallbackOutboxState

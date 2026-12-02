@@ -8,11 +8,15 @@ import {
   AwfaceAdminLoginResponse,
   AwfaceConsentDecision,
   AwfaceCompletionResult,
+  AwfaceDocumentUploadRequest,
   AwfaceJourneyLaunchResolveResponse,
   AwfaceLivenessEngine,
   AwfaceJourneySession,
   AwfaceJourneyStartRequest,
   AwfaceJourneyType,
+  AwfaceProviderCatalog,
+  AwfaceRiskBand,
+  AwfaceRiskVariant,
   AwfaceTenant,
 } from './models';
 import { onlyDigits, validateJourneyStart } from './awface-validators';
@@ -21,6 +25,7 @@ const ADMIN_SESSION_KEY = 'awface.admin.session';
 const ACTIVE_SESSION_KEY = 'awface.activeJourneySessionId';
 const ACTIVE_SESSION_SOURCE_KEY = 'awface.activeJourneySource';
 const COMPLETION_KEY = 'awface.completion';
+const DOCUMENT_DEADLINE_KEY = 'awface.documentDeadline';
 const APPKEY_KEY = 'appkey';
 const TENANT_LOGO_URL_KEY = 'awface.tenantLogoUrl';
 const JOURNEY_SUBJECT_NAME_KEY = 'awface.journeySubjectName';
@@ -142,6 +147,27 @@ export class AwfaceService {
     return this.http.patch<AwfaceTenant>(`${this.apiBaseUrl}/api/awface/admin/tenants/${tenantId}/status`, { status });
   }
 
+  listProviders(): Observable<AwfaceProviderCatalog[]> {
+    return this.http.get<AwfaceProviderCatalog[]>(`${this.apiBaseUrl}/api/awface/admin/providers`);
+  }
+
+  listRiskVariants(tenantId: string): Observable<AwfaceRiskVariant[]> {
+    return this.http.get<AwfaceRiskVariant[]>(`${this.apiBaseUrl}/api/awface/admin/tenants/${tenantId}/risk-variants`);
+  }
+
+  saveRiskVariant(tenantId: string, variant: Pick<AwfaceRiskVariant, 'provider' | 'name'>, bands: AwfaceRiskBand[]): Observable<AwfaceRiskVariant> {
+    return this.http.put<AwfaceRiskVariant>(
+      `${this.apiBaseUrl}/api/awface/admin/tenants/${tenantId}/risk-variants/${variant.provider}/${encodeURIComponent(variant.name)}`,
+      { bands }
+    );
+  }
+
+  deleteRiskVariant(tenantId: string, variant: Pick<AwfaceRiskVariant, 'provider' | 'name'>): Observable<unknown> {
+    return this.http.delete(
+      `${this.apiBaseUrl}/api/awface/admin/tenants/${tenantId}/risk-variants/${variant.provider}/${encodeURIComponent(variant.name)}`
+    );
+  }
+
   startJourney(request: AwfaceJourneyStartRequest): Observable<AwfaceJourneySession> {
     const errors = validateJourneyStart(request);
     if (errors.length) {
@@ -223,6 +249,24 @@ export class AwfaceService {
     return this.http.get<AwfaceCompletionResult>(`${this.apiBaseUrl}/api/awface/journeys/${sessionId}/completion`);
   }
 
+  /** 1.2.0: envia frente e verso do documento (RG ou CNH). */
+  uploadDocument(sessionId: string, request: AwfaceDocumentUploadRequest): Observable<unknown> {
+    return this.http.post(`${this.apiBaseUrl}/api/awface/journeys/${sessionId}/document`, request);
+  }
+
+  /** 1.2.0: o usuário informa que não está com o documento; a etapa é encerrada como DECLINED. */
+  declineDocument(sessionId: string): Observable<unknown> {
+    return this.http.post(`${this.apiBaseUrl}/api/awface/journeys/${sessionId}/document/decline`, {});
+  }
+
+  saveDocumentDeadline(deadline: string): void {
+    sessionStorage.setItem(DOCUMENT_DEADLINE_KEY, deadline);
+  }
+
+  getDocumentDeadline(): string | null {
+    return sessionStorage.getItem(DOCUMENT_DEADLINE_KEY);
+  }
+
   saveCompletionResult(result: AwfaceCompletionResult): void {
     sessionStorage.setItem(COMPLETION_KEY, JSON.stringify(result));
   }
@@ -294,6 +338,7 @@ export class AwfaceService {
     (window as any).__awfaceRuntime = this.runtimeState;
     sessionStorage.removeItem(ACTIVE_SESSION_KEY);
     sessionStorage.removeItem(COMPLETION_KEY);
+    sessionStorage.removeItem(DOCUMENT_DEADLINE_KEY);
     localStorage.removeItem(APPKEY_KEY);
     localStorage.removeItem(TENANT_LOGO_URL_KEY);
     localStorage.removeItem(JOURNEY_SUBJECT_NAME_KEY);
@@ -358,6 +403,7 @@ export class AwfaceService {
       callbackOAuthTokenUrl: tenant.callbackOAuthTokenUrl || '',
       callbackOAuthClientId: tenant.callbackOAuthClientId || '',
       callbackOAuthClientSecret: tenant.callbackOAuthClientSecret || '',
+      documentCaptureMinutes: tenant.documentCaptureMinutes || 15,
     };
   }
 

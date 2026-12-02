@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Router } from '@angular/router';
 import { Subscription, catchError, exhaustMap, of, timer } from 'rxjs';
 import { AwfaceService } from '../awface/awface.service';
 import { AwfaceCompletionResult, AwfaceJourneySession } from '../awface/models';
@@ -20,7 +21,7 @@ export class JourneyCompletionComponent implements OnInit, OnDestroy {
   closeProgress = 0;
   closeBlocked = false;
 
-  constructor(public awfaceService: AwfaceService) {}
+  constructor(public awfaceService: AwfaceService, private router: Router) {}
 
   ngOnInit(): void {
     this.session = this.awfaceService.getActiveSession();
@@ -113,6 +114,16 @@ export class JourneyCompletionComponent implements OnInit, OnDestroy {
       ))
     ).subscribe(result => {
       if (!result) {
+        return;
+      }
+
+      if (result.status === 'AWAITING_DOCUMENT') {
+        // 1.2.0: prova de vida aprovada na jornada com documento; segue para a foto do RG/CNH.
+        this.completionPolling?.unsubscribe();
+        if (result.documentDeadlineAt) {
+          this.awfaceService.saveDocumentDeadline(result.documentDeadlineAt);
+        }
+        this.router.navigateByUrl('/journey-document');
         return;
       }
 

@@ -28,6 +28,22 @@ e o projeto utiliza [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   `riskScore` e `documentCaptured`. O conteúdo bruto do provedor continua em
   `result`.
 - Migração `202612010001_risk_variants` (aplicada na subida da API).
+- Captura de documento na jornada `LIVENESS_FACE_BUREAU_DOCUMENT`: após a
+  prova de vida aprovada a jornada fica em `AWAITING_DOCUMENT` e o webhook é
+  retido até o envio do documento (`POST /api/awface/journeys/{id}/document`,
+  RG ou CNH, frente e verso), a recusa (`POST .../document/decline`) ou o
+  vencimento do prazo do Tenant (`documentCaptureMinutes`, 5 a 60 min, padrão
+  15). O webhook sai uma única vez, com `documentCaptured`,
+  `documentOutcome` (`CAPTURED`, `DECLINED`, `TIMEOUT`) e `documentType`.
+- Fotos do documento criptografadas (AES-256-GCM) no mesmo storage da face;
+  Host consulta em `GET /api/awface/journeys/{id}/document-image?side=FRONT|BACK`.
+- Migração `202612010002_document_capture` (requer PostgreSQL 12+).
+- Tela de documento (`/journey-document`): escolha RG ou CNH, foto de frente e
+  verso pela câmera (reduzida para até 1600 px em JPEG no navegador),
+  contagem do prazo e opção "Não estou com o documento agora". Retomada pelo
+  mesmo link enquanto o prazo estiver aberto.
+- Admin: aba "Risco" para editar, criar e excluir variantes por Tenant, e
+  prazo do documento na aba "Jornadas".
 
 ## [1.1.2] - 2026-10-28
 

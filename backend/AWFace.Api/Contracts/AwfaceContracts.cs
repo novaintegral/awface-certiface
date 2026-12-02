@@ -36,7 +36,8 @@ public sealed record TenantUpsertRequest(
     string? CallbackOAuthTokenUrl,
     string? CallbackOAuthClientId,
     string? CallbackOAuthClientSecret,
-    IReadOnlyList<TenantCredentialDto> Credentials
+    IReadOnlyList<TenantCredentialDto> Credentials,
+    int? DocumentCaptureMinutes = null
 );
 
 public sealed record TenantStatusRequest(TenantStatus Status);
@@ -68,7 +69,8 @@ public sealed record TenantAdminResponse(
     bool HasCallbackOAuthClientSecret,
     IReadOnlyList<TenantCredentialAdminDto> Credentials,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt
+    DateTimeOffset UpdatedAt,
+    int DocumentCaptureMinutes
 )
 {
     public static TenantAdminResponse From(Tenant tenant) => new(
@@ -92,7 +94,8 @@ public sealed record TenantAdminResponse(
             .Select(item => new TenantCredentialAdminDto(item.JourneyType, item.ProviderUser, !string.IsNullOrWhiteSpace(item.ProviderPass)))
             .ToList(),
         tenant.CreatedAt,
-        tenant.UpdatedAt
+        tenant.UpdatedAt,
+        tenant.DocumentCaptureMinutes
     );
 }
 
@@ -191,7 +194,8 @@ public sealed record JourneySessionResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     string? SessionToken,
-    DateTimeOffset? SessionTokenExpiresAt
+    DateTimeOffset? SessionTokenExpiresAt,
+    DateTimeOffset? DocumentDeadlineAt
 )
 {
     public static JourneySessionResponse From(JourneySession journey, Security.IssuedToken? sessionToken = null) => new(
@@ -214,9 +218,13 @@ public sealed record JourneySessionResponse(
         journey.CreatedAt,
         journey.UpdatedAt,
         sessionToken?.Token,
-        sessionToken?.ExpiresAt
+        sessionToken?.ExpiresAt,
+        journey.DocumentOutcome is null ? journey.DocumentDeadlineAt : null
     );
 }
+
+/// <summary>Fotos do documento enviadas pelo usuário (1.2.0). Imagens JPEG ou PNG em base64, até 6 MB cada (o nginx aceita até 25 MB por requisição).</summary>
+public sealed record DocumentUploadRequest(DocumentType? DocumentType, string? Front, string? Back);
 
 public sealed record JourneyLaunchResolveResponse(JourneySessionResponse Session);
 

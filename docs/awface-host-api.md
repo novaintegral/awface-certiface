@@ -176,6 +176,20 @@ Erros comuns:
 - `403`: jornada pertence a outro Tenant.
 - `404`: jornada não encontrada ou imagem ainda não disponível.
 
+## 3.1 Consultar fotos do documento (1.2.0)
+
+Somente para a jornada `LIVENESS_FACE_BUREAU_DOCUMENT` com `documentOutcome = CAPTURED`.
+
+```http
+GET /api/awface/journeys/{journeyId}/document-image?side=FRONT
+X-AWFace-Integration-Token: awf_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+`side`: `FRONT` (padrão) ou `BACK`. A resposta segue o formato de `face-image`, com `assetType`
+`DOCUMENT_FRONT` ou `DOCUMENT_BACK` e `documentType` (`RG` ou `CNH`).
+
+Erros comuns: `400` (`side` inválido), `401`, `403`, `404` (documento não enviado).
+
 ## 4. UrlCallback do Tenant
 
 Quando a prova de vida termina (`codID` 200, 300.1 ou 300.2), o AWFace envia um `POST` para o `UrlCallback` configurado no Tenant.
@@ -265,7 +279,14 @@ Resultado padronizado (1.2.0), igual para qualquer provedor:
 - `riskScore`: score do bureau de faces (Certiface: `certifaceID.score`). Só preenchido quando `PASSED`.
 - `riskLevel`: `LOW`, `MEDIUM` ou `HIGH`, pela variante copiada para a jornada. `null` quando não houve
   `PASSED`, quando a jornada foi lançada sem `riskVariant` ou quando o score não está no catálogo.
-- `documentCaptured`: indica se a foto do documento foi capturada (sempre `false` até a captura de documento).
+- `documentCaptured`: `true` quando a foto do documento (frente e verso) foi enviada.
+- `documentOutcome` e `documentType` (só na jornada `LIVENESS_FACE_BUREAU_DOCUMENT`):
+  `CAPTURED`, `DECLINED` (o usuário informou que não está com o documento) ou `TIMEOUT`
+  (prazo do Tenant vencido, padrão 15 min); `documentType` é `RG` ou `CNH` quando capturado.
+
+Na jornada `LIVENESS_FACE_BUREAU_DOCUMENT`, quando a prova de vida é aprovada o webhook fica retido
+e é enviado uma única vez, ao final da etapa de documento, já com o resultado da biometria completo.
+Reprovações (`FAILED`, `SPOOF_SUSPECTED`) continuam saindo na hora, sem etapa de documento.
 
 Observações:
 
@@ -301,7 +322,9 @@ usuário no consumo do `launchToken` (ou na criação da jornada assistida):
 - `POST /api/awface/journeys` (jornada assistida; emite o token; limitado a 30 req/min por IP)
 - `POST /api/awface/journeys/{journeyId}/consent`
 - `POST /api/awface/journeys/{journeyId}/appkey`
-- `GET /api/awface/journeys/{journeyId}/completion`
+- `GET /api/awface/journeys/{journeyId}/completion` (1.2.0: `status = AWAITING_DOCUMENT` com `documentDeadlineAt`)
+- `POST /api/awface/journeys/{journeyId}/document` (1.2.0: `{ "documentType": "RG|CNH", "front": "<base64>", "back": "<base64>" }`, até 6 MB por foto)
+- `POST /api/awface/journeys/{journeyId}/document/decline` (1.2.0)
 - `POST /api/awface/facetec/v9/3d/initialize`
 - `POST /api/awface/facetec/v9/3d/session-token`
 - `POST /api/awface/facetec/v9/3d/liveness`
@@ -316,7 +339,7 @@ nunca saem da API.
 
 A entrega ao Tenant nasce do retorno do SDK FaceTec:
 
-- `codID = 200`: o AWFace consulta `/facecaptcha/service/captcha/document/result`, persiste o resultado enriquecido, armazena a face frontal quando disponível e enfileira o `UrlCallback` do Tenant.
+- `codID = 200`: o AWFace consulta `/facecaptcha/service/captcha/document/result`, persiste o resultado enriquecido, armazena a face frontal quando disponível e enfileira o `UrlCallback` do Tenant. Na jornada `LIVENESS_FACE_BUREAU_DOCUMENT` (1.2.0) o callback fica retido e a jornada vai para `AWAITING_DOCUMENT` até o envio do documento, a recusa ou o vencimento do prazo (verificado a cada 30 s).
 - `codID = 300.1`: o AWFace registra o retorno do SDK, enfileira o `UrlCallback` e mantém a jornada apta para nova tentativa.
 - `codID = 300.2`: o AWFace registra o retorno do SDK, enfileira o `UrlCallback` e finaliza a jornada como falha/bloqueio.
 - Outros `codID`: registrados em `awface_liveness_attempt_history` (`SDK_UNKNOWN_CODID`), sem finalizar a jornada nem notificar o Tenant.

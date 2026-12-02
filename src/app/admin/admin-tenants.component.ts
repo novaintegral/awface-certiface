@@ -5,6 +5,9 @@ import {
   AWFACE_JOURNEY_LABELS,
   AwfaceJourneyType,
   AwfaceLivenessCredential,
+  AwfaceProviderCatalog,
+  AwfaceRiskLevel,
+  AwfaceRiskVariant,
   AwfaceTenant,
   AwfaceTenantStatus,
 } from '../awface/models';
@@ -27,7 +30,18 @@ export class AdminTenantsComponent implements OnInit {
   tenants: AwfaceTenant[] = [];
   selectedTenant: AwfaceTenant = this.createBlankTenant();
   message = '';
-  activeTab: 'identity' | 'appearance' | 'webhook' | 'oauth' | 'credentials' = 'identity';
+  activeTab: 'identity' | 'appearance' | 'webhook' | 'oauth' | 'credentials' | 'risk' = 'identity';
+
+  readonly riskLevels: { value: AwfaceRiskLevel; label: string }[] = [
+    { value: 'LOW', label: 'Baixo' },
+    { value: 'MEDIUM', label: 'Médio' },
+    { value: 'HIGH', label: 'Alto' },
+  ];
+  providers: AwfaceProviderCatalog[] = [];
+  riskVariants: AwfaceRiskVariant[] = [];
+  riskMessage = '';
+  newVariantName = '';
+  pendingDeleteVariant = '';
 
   constructor(
     private awfaceService: AwfaceService,
@@ -54,12 +68,119 @@ export class AdminTenantsComponent implements OnInit {
     this.message = '';
     this.selectedTenant = this.cloneTenant(tenant);
     this.activeTab = 'identity';
+    this.resetRiskState();
   }
 
   newTenant(): void {
     this.message = '';
     this.selectedTenant = this.createBlankTenant();
     this.activeTab = 'identity';
+    this.resetRiskState();
+  }
+
+  // ------------------------------------------------------------ Variantes de risco (1.2.0)
+
+  openRiskTab(): void {
+    this.activeTab = 'risk';
+    this.riskMessage = '';
+    if (!this.selectedTenant.id) {
+      return;
+    }
+
+    if (!this.providers.length) {
+      this.awfaceService.listProviders().subscribe({
+        next: providers => this.providers = providers,
+        error: error => this.riskMessage = this.describeError(error, 'Não foi possível carregar o catálogo dos provedores.'),
+      });
+    }
+
+    this.loadRiskVariants();
+  }
+
+  loadRiskVariants(): void {
+    this.awfaceService.listRiskVariants(this.selectedTenant.id).subscribe({
+      next: variants => this.riskVariants = variants,
+      error: error => this.riskMessage = this.describeError(error, 'Não foi possível carregar as variantes de risco.'),
+    });
+  }
+
+  addRiskVariant(): void {
+    const name = this.newVariantName.trim().toLowerCase();
+    const catalog = this.providers.find(item => item.provider === 'CERTIFACE');
+    if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(name)) {
+      this.riskMessage = 'Use de 2 a 40 letras minúsculas, números, hífen ou sublinhado no nome da variante.';
+      return;
+    }
+
+    if (!catalog) {
+      this.riskMessage = 'Catálogo do provedor ainda não carregado.';
+      return;
+    }
+
+    if (this.riskVariants.some(item => item.provider === catalog.provider && item.name === name)) {
+      this.riskMessage = `A variante "${name}" já existe.`;
+      return;
+    }
+
+    this.riskVariants = [
+      ...this.riskVariants,
+      {
+        provider: catalog.provider,
+        name,
+        bands: catalog.scores.map(score => ({ score, riskLevel: 'MEDIUM' as AwfaceRiskLevel })),
+        complete: false,
+        problems: ['Ainda não salva.'],
+      },
+    ];
+    this.newVariantName = '';
+    this.riskMessage = `Variante "${name}" criada com todos os scores em Médio. Ajuste e salve.`;
+  }
+
+  saveRiskVariant(variant: AwfaceRiskVariant): void {
+    this.awfaceService.saveRiskVariant(this.selectedTenant.id, variant, variant.bands).subscribe({
+      next: saved => {
+        this.riskVariants = this.riskVariants.map(item =>
+          item.provider === saved.provider && item.name === saved.name ? saved : item
+        );
+        this.riskMessage = `Variante "${saved.name}" salva.`;
+      },
+      error: error => this.riskMessage = this.describeError(error, 'Não foi possível salvar a variante.'),
+    });
+  }
+
+  deleteRiskVariant(variant: AwfaceRiskVariant): void {
+    const key = `${variant.provider}/${variant.name}`;
+    if (this.pendingDeleteVariant !== key) {
+      this.pendingDeleteVariant = key;
+      this.riskMessage = `Clique em "Excluir" de novo para excluir "${variant.name}". Jornadas lançadas com ela não mudam; novos lançamentos com esse nome passam a receber 422.`;
+      return;
+    }
+
+    this.pendingDeleteVariant = '';
+    if (!variant.updatedAt) {
+      this.riskVariants = this.riskVariants.filter(item => item !== variant);
+      this.riskMessage = '';
+      return;
+    }
+
+    this.awfaceService.deleteRiskVariant(this.selectedTenant.id, variant).subscribe({
+      next: () => {
+        this.riskVariants = this.riskVariants.filter(item => item !== variant);
+        this.riskMessage = `Variante "${variant.name}" excluída.`;
+      },
+      error: error => this.riskMessage = this.describeError(error, 'Não foi possível excluir a variante.'),
+    });
+  }
+
+  riskLevelLabel(level: AwfaceRiskLevel): string {
+    return this.riskLevels.find(item => item.value === level)?.label || level;
+  }
+
+  private resetRiskState(): void {
+    this.riskVariants = [];
+    this.riskMessage = '';
+    this.newVariantName = '';
+    this.pendingDeleteVariant = '';
   }
 
   saveTenant(): void {
@@ -221,6 +342,7 @@ export class AdminTenantsComponent implements OnInit {
       callbackOAuthClientId: '',
       callbackOAuthClientSecret: '',
       credentials: [],
+      documentCaptureMinutes: 15,
       createdAt: now,
       updatedAt: now,
     };

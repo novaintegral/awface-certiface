@@ -309,7 +309,7 @@ public static class FacetecEndpoints
             await repository.MarkJourneyCompletedAsync(journey.Id, documentResult, deviceLocationJson, "completo", cancellationToken, JourneyStatus.COMPLETED);
             await StoreFrontalFaceIfPresentAsync(journey, documentResult.RootElement, dependencies, logger, cancellationToken);
             var outcome = await RegisterRiskOutcomeAsync(journey, documentResult.RootElement, 200d, dependencies, cancellationToken);
-            await EnqueueTenantWebhookAsync(journey, appkey, requestKey, documentResult.RootElement, deviceLocationJson, dependencies, cancellationToken, outcome);
+            await DeliverSuccessAsync(journey, appkey, requestKey, documentResult.RootElement, deviceLocationJson, dependencies, logger, cancellationToken, outcome);
             logger.LogInformation(
                 "Resposta FaceTec {Engine} codID 200 finalizou a JourneyId {JourneyId}; document/result consultado e webhook enfileirado.",
                 engine,
@@ -328,7 +328,7 @@ public static class FacetecEndpoints
             using var fallbackDocument = JsonDocument.Parse(sdkResult.GetRawText());
             await repository.MarkJourneyCompletedAsync(journey.Id, fallbackDocument, deviceLocationJson, "completo", cancellationToken, JourneyStatus.COMPLETED);
             var fallbackOutcome = await RegisterRiskOutcomeAsync(journey, fallbackDocument.RootElement, 200d, dependencies, cancellationToken);
-            await EnqueueTenantWebhookAsync(journey, appkey, requestKey, fallbackDocument.RootElement, deviceLocationJson, dependencies, cancellationToken, fallbackOutcome);
+            await DeliverSuccessAsync(journey, appkey, requestKey, fallbackDocument.RootElement, deviceLocationJson, dependencies, logger, cancellationToken, fallbackOutcome);
         }
     }
 
@@ -369,6 +369,35 @@ public static class FacetecEndpoints
     {
         var payload = TenantCallbackPayloadFactory.Create(journey, appkey, providerResult, deviceLocationJson, outcome);
         await dependencies.Outbox.EnqueueAsync(journey.Id, $"sdk:{requestKey}", payload, cancellationToken);
+    }
+
+    /// <summary>
+    /// Prova de vida aprovada: na jornada com documento (1.2.0) o webhook fica retido e a jornada passa a
+    /// AWAITING_DOCUMENT até o envio, a recusa ou o vencimento do prazo; nas demais, o webhook sai na hora.
+    /// </summary>
+    private static async Task DeliverSuccessAsync(
+        JourneySession journey,
+        string appkey,
+        string requestKey,
+        JsonElement providerResult,
+        string? deviceLocationJson,
+        SubmissionDependencies dependencies,
+        ILogger logger,
+        CancellationToken cancellationToken,
+        RiskOutcome outcome)
+    {
+        if (journey.JourneyType != JourneyType.LIVENESS_FACE_BUREAU_DOCUMENT)
+        {
+            await EnqueueTenantWebhookAsync(journey, appkey, requestKey, providerResult, deviceLocationJson, dependencies, cancellationToken, outcome);
+            return;
+        }
+
+        var payload = TenantCallbackPayloadFactory.Create(journey, appkey, providerResult, deviceLocationJson, outcome);
+        var deadline = await dependencies.Repository.HoldForDocumentAsync(journey.Id, payload, journey.Tenant.DocumentCaptureMinutes, cancellationToken);
+        logger.LogInformation(
+            "JourneyId {JourneyId} aguardando o documento até {DocumentDeadlineAt}; webhook retido.",
+            journey.Id,
+            deadline);
     }
 
     /// <summary>Calcula e grava o resultado padronizado (1.2.0). Falha na gravação não impede o webhook.</summary>

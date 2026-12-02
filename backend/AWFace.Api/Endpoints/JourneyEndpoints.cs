@@ -168,6 +168,16 @@ public static class JourneyEndpoints
                 return Results.NotFound();
             }
 
+            if (journey.Status == JourneyStatus.AWAITING_DOCUMENT && journey.DocumentOutcome is null)
+            {
+                return Results.Ok(new
+                {
+                    status = "AWAITING_DOCUMENT",
+                    message = "Prova de vida concluída. Envie a foto do documento (frente e verso).",
+                    documentDeadlineAt = journey.DocumentDeadlineAt
+                });
+            }
+
             var currentSubmission = string.IsNullOrWhiteSpace(journey.Appkey)
                 ? null
                 : await repository.GetLivenessSubmissionAsync(journey.Appkey, cancellationToken);
@@ -357,8 +367,182 @@ public static class JourneyEndpoints
             );
         });
 
+        // ------------------------------------------------------------ Etapa de documento (1.2.0)
+
+        group.MapPost("/{journeyId:guid}/document", async (
+            Guid journeyId,
+            DocumentUploadRequest request,
+            HttpContext httpContext,
+            AwfaceRepository repository,
+            SignedTokenService tokens,
+            FaceAssetStorage storage,
+            DocumentCaptureService documents,
+            CancellationToken cancellationToken) =>
+        {
+            if (!EndpointAccess.IsJourneyAuthorized(httpContext, tokens, journeyId))
+            {
+                return EndpointAccess.JourneyUnauthorized();
+            }
+
+            var journey = await repository.GetJourneyByIdAsync(journeyId, cancellationToken);
+            if (journey is null)
+            {
+                return Results.NotFound();
+            }
+
+            var closed = DocumentStepClosed(journey);
+            if (closed is not null)
+            {
+                return closed;
+            }
+
+            var errors = new List<object>();
+            if (request.DocumentType is null)
+            {
+                errors.Add(new { field = "documentType", message = "Informe o tipo de documento: RG ou CNH." });
+            }
+
+            var front = FaceAssetStorage.TryDecodeUserImage(request.Front, DocumentCaptureService.MaxImageBytes);
+            if (front is null)
+            {
+                errors.Add(new { field = "front", message = "Envie a foto da frente do documento (JPEG ou PNG, até 6 MB)." });
+            }
+
+            var back = FaceAssetStorage.TryDecodeUserImage(request.Back, DocumentCaptureService.MaxImageBytes);
+            if (back is null)
+            {
+                errors.Add(new { field = "back", message = "Envie a foto do verso do documento (JPEG ou PNG, até 6 MB)." });
+            }
+
+            if (errors.Count > 0)
+            {
+                return Results.BadRequest(errors);
+            }
+
+            var frontAsset = await storage.SaveImageAsync(journey.Tenant.Id, journey.Id, "document-front", front!, cancellationToken);
+            var backAsset = await storage.SaveImageAsync(journey.Tenant.Id, journey.Id, "document-back", back!, cancellationToken);
+            await repository.UpsertJourneyFaceAssetAsync(journey.Id, journey.Tenant.Id, DocumentCaptureService.FrontAssetType, frontAsset, cancellationToken);
+            await repository.UpsertJourneyFaceAssetAsync(journey.Id, journey.Tenant.Id, DocumentCaptureService.BackAssetType, backAsset, cancellationToken);
+
+            if (!await documents.FinalizeAsync(journey.Id, DocumentOutcome.CAPTURED, request.DocumentType, cancellationToken))
+            {
+                return DocumentStepAlreadyClosed();
+            }
+
+            return Results.Ok(new { status = "CAPTURED", documentType = request.DocumentType!.Value.ToString() });
+        });
+
+        group.MapPost("/{journeyId:guid}/document/decline", async (
+            Guid journeyId,
+            HttpContext httpContext,
+            AwfaceRepository repository,
+            SignedTokenService tokens,
+            DocumentCaptureService documents,
+            CancellationToken cancellationToken) =>
+        {
+            if (!EndpointAccess.IsJourneyAuthorized(httpContext, tokens, journeyId))
+            {
+                return EndpointAccess.JourneyUnauthorized();
+            }
+
+            var journey = await repository.GetJourneyByIdAsync(journeyId, cancellationToken);
+            if (journey is null)
+            {
+                return Results.NotFound();
+            }
+
+            var closed = DocumentStepClosed(journey);
+            if (closed is not null)
+            {
+                return closed;
+            }
+
+            return await documents.FinalizeAsync(journey.Id, DocumentOutcome.DECLINED, null, cancellationToken)
+                ? Results.Ok(new { status = "DECLINED" })
+                : DocumentStepAlreadyClosed();
+        });
+
+        group.MapGet("/{journeyId:guid}/document-image", async (
+            Guid journeyId,
+            string? side,
+            HttpContext httpContext,
+            AwfaceRepository repository,
+            FaceAssetStorage storage,
+            CancellationToken cancellationToken) =>
+        {
+            var authorization = await AuthorizeHostJourneyAsync(journeyId, httpContext, repository, cancellationToken);
+            if (authorization.Result is not null)
+            {
+                return authorization.Result;
+            }
+
+            var assetType = side?.Trim().ToUpperInvariant() switch
+            {
+                null or "" or "FRONT" => DocumentCaptureService.FrontAssetType,
+                "BACK" => DocumentCaptureService.BackAssetType,
+                _ => null
+            };
+            if (assetType is null)
+            {
+                return Results.BadRequest(new { message = "Informe side=FRONT ou side=BACK." });
+            }
+
+            var asset = await repository.GetJourneyFaceAssetAsync(journeyId, assetType, cancellationToken);
+            if (asset is null)
+            {
+                return Results.NotFound(new { message = "Foto do documento não encontrada para esta jornada." });
+            }
+
+            var content = await storage.ReadAsync(asset.StorageKey, asset.ContentType, cancellationToken);
+            if (content is null)
+            {
+                return Results.NotFound(new { message = "Arquivo da foto do documento não encontrado no storage AWFace." });
+            }
+
+            var journey = authorization.Journey!;
+            return Results.Ok(new
+            {
+                journeyId = asset.JourneyId,
+                assetType = asset.AssetType,
+                documentType = journey.DocumentType?.ToString(),
+                contentType = asset.ContentType,
+                imageBase64 = Convert.ToBase64String(content.Bytes),
+                encoding = "base64",
+                sha256 = asset.Sha256,
+                sizeBytes = asset.SizeBytes,
+                encryptionAlgorithm = asset.EncryptionAlgorithm,
+                createdAt = asset.CreatedAt
+            });
+        });
+
         return app;
     }
+
+    /// <summary>Etapa de documento fechada ou vencida: 409/410 com código para a tela tratar.</summary>
+    private static IResult? DocumentStepClosed(JourneySession journey)
+    {
+        if (journey.JourneyType != JourneyType.LIVENESS_FACE_BUREAU_DOCUMENT)
+        {
+            return Results.Conflict(new { code = "DOCUMENT_NOT_REQUIRED", message = "Esta jornada não pede foto do documento." });
+        }
+
+        if (journey.Status != JourneyStatus.AWAITING_DOCUMENT || journey.DocumentOutcome is not null)
+        {
+            return DocumentStepAlreadyClosed();
+        }
+
+        if (journey.DocumentDeadlineAt is { } deadline && deadline <= DateTimeOffset.UtcNow)
+        {
+            return Results.Json(
+                new { code = "DOCUMENT_TIMEOUT", message = "O prazo para enviar o documento terminou." },
+                statusCode: StatusCodes.Status410Gone);
+        }
+
+        return null;
+    }
+
+    private static IResult DocumentStepAlreadyClosed() =>
+        Results.Conflict(new { code = "DOCUMENT_STEP_CLOSED", message = "A etapa de documento desta jornada já foi encerrada." });
 
     private static bool IsBlockedLivenessSubmission(LivenessSubmission? submission)
     {
@@ -403,7 +587,8 @@ public static class JourneyEndpoints
     {
         return hasAcceptedConsent
             && journey.Status is not JourneyStatus.CONSENT_REFUSED
-            && journey.Status is not JourneyStatus.COMPLETED;
+            && journey.Status is not JourneyStatus.COMPLETED
+            && journey.Status is not JourneyStatus.AWAITING_DOCUMENT;
     }
 
     private static async Task<HostJourneyAuthorization> AuthorizeHostJourneyAsync(

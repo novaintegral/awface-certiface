@@ -69,6 +69,8 @@ builder.Services.AddScoped<SubmissionDependencies>();
 builder.Services.AddSingleton<FaceAssetStorage>();
 builder.Services.AddSingleton<TenantWebhookClient>();
 builder.Services.AddHostedService<CallbackDispatcher>();
+builder.Services.AddScoped<DocumentCaptureService>();
+builder.Services.AddHostedService<DocumentDeadlineWorker>();
 builder.Services.AddHttpClient<CertifaceClient>();
 builder.Services.AddHttpClient("TenantCallback")
     .ConfigurePrimaryHttpMessageHandler(() => TenantCallbackHttpHandler.Create(awfaceOptions.Webhook));

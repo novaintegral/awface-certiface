@@ -312,6 +312,13 @@ public sealed class AwfaceSchemaInitializer
             MigrationSql.RiskVariants,
             cancellationToken
         );
+        await ApplyMigrationAsync(
+            connection,
+            MigrationSql.DocumentCaptureId,
+            MigrationSql.DocumentCaptureDescription,
+            MigrationSql.DocumentCapture,
+            cancellationToken
+        );
         _logger.LogInformation("Schema AWFace verificado e migrations aplicadas.");
     }
 

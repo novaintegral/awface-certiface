@@ -208,6 +208,16 @@ public static class AdminEndpoints
             errors.Add(new { field = "privacyUrl", message = "Informe a URL da política de privacidade." });
         }
 
+        if (request.DocumentCaptureMinutes is { } minutes
+            && (minutes < Tenant.MinDocumentCaptureMinutes || minutes > Tenant.MaxDocumentCaptureMinutes))
+        {
+            errors.Add(new
+            {
+                field = "documentCaptureMinutes",
+                message = $"O prazo para envio do documento deve ficar entre {Tenant.MinDocumentCaptureMinutes} e {Tenant.MaxDocumentCaptureMinutes} minutos."
+            });
+        }
+
         if (request.CallbackOAuthEnabled && !IsHttpUrl(request.CallbackOAuthTokenUrl))
         {
             errors.Add(new { field = "callbackOAuthTokenUrl", message = "Informe a URL de token OAuth2." });

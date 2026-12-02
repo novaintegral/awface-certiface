@@ -12,6 +12,7 @@ import { JourneyEngineComponent } from './journey-engine/journey-engine.componen
 import { JourneyComponent } from './journey/journey.component';
 import { JourneyLaunchComponent } from './journey-launch/journey-launch.component';
 import { JourneyCompletionComponent } from './journey-completion/journey-completion.component';
+import { JourneyDocumentComponent } from './journey-document/journey-document.component';
 import { AdminLoginComponent } from './admin/admin-login.component';
 import { AdminTenantsComponent } from './admin/admin-tenants.component';
 import { adminGuard } from './admin/admin.guard';
@@ -62,6 +63,10 @@ const routes: Routes = [
   {
     path: 'journey-completion',
     component: JourneyCompletionComponent,
+  },
+  {
+    path: 'journey-document',
+    component: JourneyDocumentComponent,
   },
   {
     path: 'send-document',

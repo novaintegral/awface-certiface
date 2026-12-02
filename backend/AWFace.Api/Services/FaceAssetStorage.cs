@@ -21,9 +21,41 @@ public sealed class FaceAssetStorage
         _options = options.Value.FaceStorage;
     }
 
-    public async Task<StoredFaceAsset> SaveFrontalFaceAsync(Guid tenantId, Guid journeyId, string faceBase64, CancellationToken cancellationToken)
+    public Task<StoredFaceAsset> SaveFrontalFaceAsync(Guid tenantId, Guid journeyId, string faceBase64, CancellationToken cancellationToken)
     {
-        var bytes = DecodeImageBase64(faceBase64);
+        return SaveImageAsync(tenantId, journeyId, "frontal", DecodeImageBase64(faceBase64), cancellationToken);
+    }
+
+    /// <summary>
+    /// Decodifica uma imagem em base64 (JPEG ou PNG, com ou sem prefixo data:) enviada pelo usuário.
+    /// Retorna nulo quando o conteúdo não é uma imagem aceita ou passa de <paramref name="maxBytes"/>.
+    /// </summary>
+    public static byte[]? TryDecodeUserImage(string? base64, int maxBytes)
+    {
+        if (string.IsNullOrWhiteSpace(base64) || base64.Length > (maxBytes / 3 * 4) + 1024)
+        {
+            return null;
+        }
+
+        try
+        {
+            var bytes = Convert.FromBase64String(NormalizeBase64(base64));
+            return bytes.Length <= maxBytes && IsSupportedImage(bytes) ? bytes : null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Grava uma imagem já validada, criptografada, sob a pasta do Tenant/jornada (1.2.0: documentos).</summary>
+    public async Task<StoredFaceAsset> SaveImageAsync(Guid tenantId, Guid journeyId, string prefix, byte[] bytes, CancellationToken cancellationToken)
+    {
+        if (!IsSupportedImage(bytes))
+        {
+            throw new InvalidOperationException("A imagem não possui assinatura JPEG ou PNG válida.");
+        }
+
         var sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         var contentType = DetectContentType(bytes);
         var extension = contentType == "image/png" ? "png" : "jpg";
@@ -32,7 +64,7 @@ public sealed class FaceAssetStorage
         var storageKey = Path.Combine(
                 tenantId.ToString("N"),
                 journeyId.ToString("N"),
-                $"frontal-{sha256[..16]}.{extension}.enc"
+                $"{prefix}-{sha256[..16]}.{extension}.enc"
             )
             .Replace('\\', '/');
 
