@@ -28,8 +28,9 @@ e o projeto utiliza [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   `riskScore` e `documentCaptured`. O conteúdo bruto do provedor continua em
   `result`.
 - Migração `202612010001_risk_variants` (aplicada na subida da API).
-- Captura de documento na jornada `LIVENESS_FACE_BUREAU_DOCUMENT`: após a
-  prova de vida aprovada a jornada fica em `AWAITING_DOCUMENT` e o webhook é
+- Captura de documento quando a prova de vida é aprovada com `riskLevel =
+  MEDIUM` (pela variante da jornada) ou na jornada
+  `LIVENESS_FACE_BUREAU_DOCUMENT`: a jornada fica em `AWAITING_DOCUMENT` e o webhook é
   retido até o envio do documento (`POST /api/awface/journeys/{id}/document`,
   RG ou CNH, frente e verso), a recusa (`POST .../document/decline`) ou o
   vencimento do prazo do Tenant (`documentCaptureMinutes`, 5 a 60 min, padrão

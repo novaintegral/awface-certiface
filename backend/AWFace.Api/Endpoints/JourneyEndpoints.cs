@@ -521,7 +521,7 @@ public static class JourneyEndpoints
     /// <summary>Etapa de documento fechada ou vencida: 409/410 com código para a tela tratar.</summary>
     private static IResult? DocumentStepClosed(JourneySession journey)
     {
-        if (journey.JourneyType != JourneyType.LIVENESS_FACE_BUREAU_DOCUMENT)
+        if (journey.DocumentDeadlineAt is null)
         {
             return Results.Conflict(new { code = "DOCUMENT_NOT_REQUIRED", message = "Esta jornada não pede foto do documento." });
         }

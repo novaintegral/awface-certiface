@@ -178,7 +178,7 @@ Erros comuns:
 
 ## 3.1 Consultar fotos do documento (1.2.0)
 
-Somente para a jornada `LIVENESS_FACE_BUREAU_DOCUMENT` com `documentOutcome = CAPTURED`.
+Somente para jornadas com `documentOutcome = CAPTURED`.
 
 ```http
 GET /api/awface/journeys/{journeyId}/document-image?side=FRONT
@@ -280,11 +280,12 @@ Resultado padronizado (1.2.0), igual para qualquer provedor:
 - `riskLevel`: `LOW`, `MEDIUM` ou `HIGH`, pela variante copiada para a jornada. `null` quando não houve
   `PASSED`, quando a jornada foi lançada sem `riskVariant` ou quando o score não está no catálogo.
 - `documentCaptured`: `true` quando a foto do documento (frente e verso) foi enviada.
-- `documentOutcome` e `documentType` (só na jornada `LIVENESS_FACE_BUREAU_DOCUMENT`):
+- `documentOutcome` e `documentType` (só quando o documento foi pedido):
   `CAPTURED`, `DECLINED` (o usuário informou que não está com o documento) ou `TIMEOUT`
   (prazo do Tenant vencido, padrão 15 min); `documentType` é `RG` ou `CNH` quando capturado.
 
-Na jornada `LIVENESS_FACE_BUREAU_DOCUMENT`, quando a prova de vida é aprovada o webhook fica retido
+O documento é pedido quando a prova de vida é aprovada com `riskLevel = MEDIUM` (pela `riskVariant` da jornada)
+ou quando a jornada é `LIVENESS_FACE_BUREAU_DOCUMENT`. Nesses casos o webhook fica retido
 e é enviado uma única vez, ao final da etapa de documento, já com o resultado da biometria completo.
 Reprovações (`FAILED`, `SPOOF_SUSPECTED`) continuam saindo na hora, sem etapa de documento.
 
@@ -339,7 +340,7 @@ nunca saem da API.
 
 A entrega ao Tenant nasce do retorno do SDK FaceTec:
 
-- `codID = 200`: o AWFace consulta `/facecaptcha/service/captcha/document/result`, persiste o resultado enriquecido, armazena a face frontal quando disponível e enfileira o `UrlCallback` do Tenant. Na jornada `LIVENESS_FACE_BUREAU_DOCUMENT` (1.2.0) o callback fica retido e a jornada vai para `AWAITING_DOCUMENT` até o envio do documento, a recusa ou o vencimento do prazo (verificado a cada 30 s).
+- `codID = 200`: o AWFace consulta `/facecaptcha/service/captcha/document/result`, persiste o resultado enriquecido, armazena a face frontal quando disponível e enfileira o `UrlCallback` do Tenant. Quando o documento é pedido (1.2.0: `riskLevel = MEDIUM` ou jornada `LIVENESS_FACE_BUREAU_DOCUMENT`) o callback fica retido e a jornada vai para `AWAITING_DOCUMENT` até o envio do documento, a recusa ou o vencimento do prazo (verificado a cada 30 s).
 - `codID = 300.1`: o AWFace registra o retorno do SDK, enfileira o `UrlCallback` e mantém a jornada apta para nova tentativa.
 - `codID = 300.2`: o AWFace registra o retorno do SDK, enfileira o `UrlCallback` e finaliza a jornada como falha/bloqueio.
 - Outros `codID`: registrados em `awface_liveness_attempt_history` (`SDK_UNKNOWN_CODID`), sem finalizar a jornada nem notificar o Tenant.

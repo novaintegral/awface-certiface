@@ -372,8 +372,8 @@ public static class FacetecEndpoints
     }
 
     /// <summary>
-    /// Prova de vida aprovada: na jornada com documento (1.2.0) o webhook fica retido e a jornada passa a
-    /// AWAITING_DOCUMENT até o envio, a recusa ou o vencimento do prazo; nas demais, o webhook sai na hora.
+    /// Prova de vida aprovada: quando a foto do documento é exigida (1.2.0) o webhook fica retido e a jornada passa a
+    /// AWAITING_DOCUMENT até o envio, a recusa ou o vencimento do prazo; nos demais casos, o webhook sai na hora.
     /// </summary>
     private static async Task DeliverSuccessAsync(
         JourneySession journey,
@@ -386,7 +386,7 @@ public static class FacetecEndpoints
         CancellationToken cancellationToken,
         RiskOutcome outcome)
     {
-        if (journey.JourneyType != JourneyType.LIVENESS_FACE_BUREAU_DOCUMENT)
+        if (!RequiresDocument(journey, outcome))
         {
             await EnqueueTenantWebhookAsync(journey, appkey, requestKey, providerResult, deviceLocationJson, dependencies, cancellationToken, outcome);
             return;
@@ -399,6 +399,14 @@ public static class FacetecEndpoints
             journey.Id,
             deadline);
     }
+
+    /// <summary>
+    /// Documento exigido (SDD RN02): médio risco pela variante da jornada, ou jornada do tipo
+    /// LIVENESS_FACE_BUREAU_DOCUMENT (que sempre pede o documento). Baixo e alto risco não pedem.
+    /// </summary>
+    internal static bool RequiresDocument(JourneySession journey, RiskOutcome outcome)
+        => outcome.LivenessResult == LivenessResult.PASSED
+           && (outcome.RiskLevel == RiskLevel.MEDIUM || journey.JourneyType == JourneyType.LIVENESS_FACE_BUREAU_DOCUMENT);
 
     /// <summary>Calcula e grava o resultado padronizado (1.2.0). Falha na gravação não impede o webhook.</summary>
     private static async Task<RiskOutcome> RegisterRiskOutcomeAsync(
