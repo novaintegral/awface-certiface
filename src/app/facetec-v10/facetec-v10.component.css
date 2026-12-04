@@ -8,6 +8,11 @@
   box-shadow: none;
 }
 
+/* Sem a borda azul do quadro (assets/css/liveness-3d.css e facetec-v10.css usam border 4px !important). */
+.wrapping-box-container .controls {
+  border: 0 !important;
+}
+
 .awface-facetec-page > .col-12 {
   display: flex;
   flex-direction: column;
@@ -50,15 +55,6 @@ hr {
   text-align: center;
 }
 
-.awface-session-heading p {
-  margin: 0 0 6px;
-  color: var(--awface-primary, #007060);
-  font-size: 0.8rem;
-  font-weight: 900;
-  letter-spacing: 0;
-  text-transform: uppercase;
-}
-
 .awface-session-heading h1 {
   margin: 0 0 6px;
   color: var(--awface-heading, #111827);
@@ -66,9 +62,19 @@ hr {
   letter-spacing: 0;
 }
 
-.awface-session-heading span,
 .awface-helper {
   color: var(--awface-text, #5b6777);
+}
+
+/* Orientações da prova de vida (imagem única, entre o nome do signatário e o botão). Some se o arquivo não existir.
+   Seletor com .controls para vencer o "width: 250px" que o CSS global aplica a toda imagem do quadro. */
+.controls .awface-orientacoes {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  margin: 0 auto 20px;
+  border-radius: 16px;
 }
 
 .awface-helper {

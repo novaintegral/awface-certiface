@@ -6,11 +6,12 @@
           <img [src]="FacetecLogo" [alt]="activeSession?.tenant?.name || 'CertiFace'" />
         </div>
 
-        <div class="awface-session-heading" *ngIf="journeySubjectName || journeyTypeLabel">
-          <p>Prova de vida</p>
+        <div class="awface-session-heading" *ngIf="journeySubjectName">
           <h1>{{ journeySubjectName }}</h1>
-          <span>{{ journeyTypeLabel }}</span>
         </div>
+        <img class="awface-orientacoes" src="/assets/img/orientacoes-prova-vida.webp"
+          alt="Para a prova de vida: esteja em um fundo neutro, sem acessórios (óculos, boné, chapéu) e com boa iluminação, sem sombras no rosto."
+          (error)="$any($event.target).hidden = true" />
         <p class="awface-helper">
           Quando estiver tudo pronto, toque no botão abaixo. O sistema vai pedir acesso à câmera e orientar cada movimento.
         </p>
@@ -27,7 +28,7 @@
       <button type="button" id="delete-appkey" class="btn btn-link" (click)="deleteAppKey()">Recomeçar</button>
     </div>
     <div class="text-center awface-session-action" *ngIf="isAutonomousJourney">
-      <button type="button" id="cancel-process" class="btn btn-link" (click)="cancelProcess()">Cancelar o processo</button>
+      <button type="button" id="cancel-process" class="btn btn-link" (click)="cancelProcess()">Cancelar</button>
     </div>
   </div>
 </div>

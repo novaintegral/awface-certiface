@@ -23,7 +23,6 @@ export class FacetecV10Component implements OnInit, OnDestroy {
   facetecStrings: any;
   activeSession: AwfaceJourneySession | null = null;
   journeySubjectName = '';
-  journeyTypeLabel = '';
   isAutonomousJourney = false;
   isLivenessReady = false;
   livenessButtonLabel = 'Iniciar prova de vida';
@@ -52,8 +51,6 @@ export class FacetecV10Component implements OnInit, OnDestroy {
     this.appkey = this.awfaceService.getRuntimeAppkey();
     this.activeSession = this.awfaceService.getActiveSession();
     this.journeySubjectName = this.activeSession?.subject.fullName || this.awfaceService.getActiveJourneySubjectName() || '';
-    const journeyType = this.activeSession?.journeyType || this.awfaceService.getActiveJourneyType();
-    this.journeyTypeLabel = journeyType ? this.awfaceService.getJourneyLabel(journeyType) : '';
     this.isAutonomousJourney = this.awfaceService.getActiveJourneySource() === 'AUTONOMOUS';
 
     this.FacetecLogo = this.awfaceService.getJourneyLogoSource(this.activeSession);
@@ -166,7 +163,7 @@ export class FacetecV10Component implements OnInit, OnDestroy {
 
     this.isLivenessReady = true;
     SampleAppUtilities.setupAndFadeInMainUIOnInitializationSuccess();
-    DeveloperStatusMessages.logAndDisplayMessage("Inicializado com sucesso");
+    DeveloperStatusMessages.logAndDisplayMessage("Tudo pronto!");
   };
 
   private onFaceTecSDKInitializationFailure = (initializationError: FaceTecInitializationError): void => {

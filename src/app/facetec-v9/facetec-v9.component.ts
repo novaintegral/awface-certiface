@@ -20,7 +20,6 @@ export class FacetecV9Component implements OnInit, OnDestroy {
   status = '';
   activeSession: AwfaceJourneySession | null = null;
   journeySubjectName = '';
-  journeyTypeLabel = '';
   isAutonomousJourney = false;
   isLivenessReady = false;
   livenessButtonLabel = 'Iniciar prova de vida';
@@ -42,8 +41,6 @@ export class FacetecV9Component implements OnInit, OnDestroy {
     this.journeySubjectName = this.activeSession?.subject.fullName
       || this.awfaceService.getActiveJourneySubjectName()
       || '';
-    const journeyType = this.activeSession?.journeyType || this.awfaceService.getActiveJourneyType();
-    this.journeyTypeLabel = journeyType ? this.awfaceService.getJourneyLabel(journeyType) : '';
     this.isAutonomousJourney = this.awfaceService.getActiveJourneySource() === 'AUTONOMOUS';
     this.FacetecLogo = this.awfaceService.getJourneyLogoSource(this.activeSession);
 
@@ -186,7 +183,7 @@ export class FacetecV9Component implements OnInit, OnDestroy {
         this.ngZone.run(() => {
           this.isLivenessReady = true;
           SampleAppUtilities.showMainUI();
-          this.displayStatus('Inicializado com sucesso');
+          this.displayStatus('Tudo pronto!');
         });
       }
     );
