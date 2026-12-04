@@ -8,7 +8,7 @@ export const AWFACE_JOURNEY_TOKEN_HEADER = 'X-AWFace-Journey-Token';
 
 /**
  * Anexa as credenciais exigidas pela AWFace.Api:
- * - Authorization: Bearer (sessão do administrador) nas rotas /admin;
+ * - Authorization: Bearer (sessão do usuário) nas rotas /admin e /review;
  * - X-AWFace-Journey-Token (sessão da jornada) nas rotas internas da jornada e do SDK.
  */
 @Injectable()
@@ -17,7 +17,9 @@ export class AwfaceAuthInterceptor implements HttpInterceptor {
 
   intercept(request: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
     const url = request.url;
-    const isAdminRequest = url.includes('/api/awface/admin/') && !url.endsWith('/api/awface/admin/login');
+    // 1.3.0: a Mesa de Verificação (/api/awface/review) usa a mesma sessão de usuário.
+    const isAdminRequest = (url.includes('/api/awface/admin/') && !url.endsWith('/api/awface/admin/login'))
+      || url.includes('/api/awface/review/');
     const isJourneyRequest = url.includes('/api/awface/journeys/') || url.includes('/api/awface/facetec/');
     let authorizedRequest = request;
 

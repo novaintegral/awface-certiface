@@ -45,7 +45,7 @@ public static class AdminEndpoints
             var lifetime = TimeSpan.FromMinutes(Math.Clamp(options.Value.Security.AdminTokenLifetimeMinutes, 5, 720));
             var token = tokens.Issue(SignedTokenService.AdminPurpose, admin.Email, lifetime);
             logger.LogInformation("Login administrativo realizado. AdminId={AdminId}.", admin.Id);
-            return Results.Ok(new AdminLoginResponse(true, token.Token, token.ExpiresAt, admin.Email));
+            return Results.Ok(new AdminLoginResponse(true, token.Token, token.ExpiresAt, admin.Email, admin.Role, admin.DisplayName));
         }).RequireRateLimiting(LoginRateLimitPolicy);
 
         var group = app.MapGroup("/api/awface/admin")
@@ -53,15 +53,59 @@ public static class AdminEndpoints
             .AddEndpointFilter<AdminAuthorizationFilter>();
 
         group.MapGet("/me", (HttpContext httpContext) =>
-            Results.Ok(new { email = httpContext.Items[AdminAuthorizationFilter.AdminEmailItem] }));
+        {
+            var user = (AdminUser)httpContext.Items[AdminAuthorizationFilter.AdminUserItem]!;
+            return Results.Ok(new AdminMeResponse(user.Email, user.DisplayName, user.Role, user.TenantIds));
+        });
 
-        group.MapGet("/tenants", async (AwfaceRepository repository, CancellationToken cancellationToken) =>
+        // 1.3.0: cadastro restrito ao papel ADMIN; SUPERVISOR e ANALYST usam só a Mesa de Verificação.
+        var adminOnly = group.MapGroup(string.Empty).AddEndpointFilter<AdminRoleFilter>();
+
+        adminOnly.MapGet("/users", async (AwfaceRepository repository, CancellationToken cancellationToken) =>
+            Results.Ok((await repository.ListAdminsAsync(cancellationToken)).Select(AdminUserResponse.From)));
+
+        adminOnly.MapPost("/users", async (
+            AdminUserUpsertRequest request,
+            AwfaceRepository repository,
+            CancellationToken cancellationToken) =>
+        {
+            var existing = request.Id is { } id ? await repository.GetAdminByIdAsync(id, cancellationToken) : null;
+            if (request.Id is not null && existing is null)
+            {
+                return Results.NotFound();
+            }
+
+            var errors = await ValidateUserAsync(request, existing, repository, cancellationToken);
+            if (errors.Count > 0)
+            {
+                return Results.BadRequest(errors);
+            }
+
+            var sameEmail = await repository.GetAdminByEmailAsync(request.Email, cancellationToken);
+            if (sameEmail is not null && sameEmail.Id != request.Id)
+            {
+                return Results.Conflict(new { message = "Já existe um usuário com este e-mail." });
+            }
+
+            var user = await repository.UpsertAdminAsync(
+                request.Id,
+                request.Email,
+                string.IsNullOrWhiteSpace(request.DisplayName) ? null : request.DisplayName.Trim(),
+                request.Role,
+                request.Active,
+                string.IsNullOrEmpty(request.Password) ? null : PasswordHasher.Hash(request.Password),
+                request.TenantIds ?? [],
+                cancellationToken);
+            return Results.Ok(AdminUserResponse.From(user));
+        });
+
+        adminOnly.MapGet("/tenants", async (AwfaceRepository repository, CancellationToken cancellationToken) =>
         {
             var tenants = await repository.ListTenantsAsync(cancellationToken);
             return Results.Ok(tenants.Select(TenantAdminResponse.From));
         });
 
-        group.MapPost("/tenants", async (TenantUpsertRequest request, AwfaceRepository repository, CancellationToken cancellationToken) =>
+        adminOnly.MapPost("/tenants", async (TenantUpsertRequest request, AwfaceRepository repository, CancellationToken cancellationToken) =>
         {
             var errors = ValidateTenant(request);
             if (errors.Count > 0)
@@ -79,10 +123,10 @@ public static class AdminEndpoints
             return Results.Ok(TenantAdminResponse.From(tenant));
         });
 
-        group.MapGet("/providers", () =>
+        adminOnly.MapGet("/providers", () =>
             Results.Ok(Enum.GetValues<BiometricProvider>().Select(p => new ProviderCatalogResponse(p, ProviderCatalog.Scores(p)))));
 
-        group.MapGet("/tenants/{tenantId:guid}/risk-variants", async (
+        adminOnly.MapGet("/tenants/{tenantId:guid}/risk-variants", async (
             Guid tenantId,
             AwfaceRepository repository,
             CancellationToken cancellationToken) =>
@@ -96,7 +140,7 @@ public static class AdminEndpoints
             return Results.Ok(variants.Select(RiskVariantResponse.From));
         });
 
-        group.MapPut("/tenants/{tenantId:guid}/risk-variants/{provider}/{name}", async (
+        adminOnly.MapPut("/tenants/{tenantId:guid}/risk-variants/{provider}/{name}", async (
             Guid tenantId,
             string provider,
             string name,
@@ -119,7 +163,7 @@ public static class AdminEndpoints
             return Results.Ok(RiskVariantResponse.From(variant));
         });
 
-        group.MapDelete("/tenants/{tenantId:guid}/risk-variants/{provider}/{name}", async (
+        adminOnly.MapDelete("/tenants/{tenantId:guid}/risk-variants/{provider}/{name}", async (
             Guid tenantId,
             string provider,
             string name,
@@ -136,7 +180,7 @@ public static class AdminEndpoints
                 : Results.NotFound();
         });
 
-        group.MapPatch("/tenants/{tenantId:guid}/status", async (
+        adminOnly.MapPatch("/tenants/{tenantId:guid}/status", async (
             Guid tenantId,
             TenantStatusRequest request,
             AwfaceRepository repository,
@@ -174,6 +218,60 @@ public static class AdminEndpoints
         foreach (var problem in ProviderCatalog.ValidateCoverage(parsedProvider, bands))
         {
             errors.Add(new { field = "bands", message = problem });
+        }
+
+        return errors;
+    }
+
+    private const int MinUserPasswordLength = 12;
+
+    private static async Task<List<object>> ValidateUserAsync(
+        AdminUserUpsertRequest request,
+        AdminUser? existing,
+        AwfaceRepository repository,
+        CancellationToken cancellationToken)
+    {
+        var errors = new List<object>();
+        var email = request.Email?.Trim() ?? string.Empty;
+        if (email.Length is 0 or > 255 || !email.Contains('@'))
+        {
+            errors.Add(new { field = "email", message = "Informe um e-mail válido." });
+        }
+
+        if (request.DisplayName?.Trim().Length > 150)
+        {
+            errors.Add(new { field = "displayName", message = "O nome deve ter até 150 caracteres." });
+        }
+
+        if (existing is null && string.IsNullOrEmpty(request.Password))
+        {
+            errors.Add(new { field = "password", message = "Informe a senha do novo usuário." });
+        }
+
+        if (!string.IsNullOrEmpty(request.Password) && request.Password.Length < MinUserPasswordLength)
+        {
+            errors.Add(new { field = "password", message = $"A senha deve ter ao menos {MinUserPasswordLength} caracteres." });
+        }
+
+        var tenantIds = request.TenantIds ?? [];
+        if (request.Role != AdminRole.ADMIN && tenantIds.Count == 0)
+        {
+            errors.Add(new { field = "tenantIds", message = "Atribua ao menos um Tenant a supervisores e analistas." });
+        }
+
+        foreach (var tenantId in tenantIds.Distinct())
+        {
+            if (await repository.GetTenantByIdAsync(tenantId, cancellationToken) is null)
+            {
+                errors.Add(new { field = "tenantIds", message = $"Tenant {tenantId} não encontrado." });
+            }
+        }
+
+        // Sempre resta ao menos um administrador ativo.
+        var stopsBeingAdmin = existing is { Role: AdminRole.ADMIN, Active: true } && (request.Role != AdminRole.ADMIN || !request.Active);
+        if (stopsBeingAdmin && await repository.CountActiveAdminsAsync(existing!.Id, cancellationToken) == 0)
+        {
+            errors.Add(new { field = "role", message = "É preciso manter ao menos um administrador ativo." });
         }
 
         return errors;

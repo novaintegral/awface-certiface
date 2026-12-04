@@ -85,6 +85,8 @@ public sealed partial class AwfaceRepository
             payload["documentCaptured"] = outcome == DocumentOutcome.CAPTURED;
             payload["documentOutcome"] = outcome.ToString();
             payload["documentType"] = documentType?.ToString();
+            // 1.3.0: risco médio com a Mesa habilitada no Tenant entra em revisão; o host aguarda journey.review_completed.
+            payload["review"] = await StartReviewIfEligibleAsync(connection, transaction, journeyId, cancellationToken);
 
             await using var outboxCommand = connection.CreateCommand();
             outboxCommand.Transaction = transaction;

@@ -5,7 +5,7 @@ namespace AWFace.Api.Contracts;
 
 public sealed record AdminLoginRequest(string Email, string Password);
 
-public sealed record AdminLoginResponse(bool Authenticated, string AccessToken, DateTimeOffset ExpiresAt, string Email);
+public sealed record AdminLoginResponse(bool Authenticated, string AccessToken, DateTimeOffset ExpiresAt, string Email, AdminRole Role = AdminRole.ADMIN, string? DisplayName = null);
 
 /// <summary>
 /// Credencial do provedor recebida do admin. <see cref="ProviderPass"/> vazio mantém a senha já cadastrada.
@@ -37,7 +37,8 @@ public sealed record TenantUpsertRequest(
     string? CallbackOAuthClientId,
     string? CallbackOAuthClientSecret,
     IReadOnlyList<TenantCredentialDto> Credentials,
-    int? DocumentCaptureMinutes = null
+    int? DocumentCaptureMinutes = null,
+    bool? ReviewEnabled = null
 );
 
 public sealed record TenantStatusRequest(TenantStatus Status);
@@ -70,7 +71,8 @@ public sealed record TenantAdminResponse(
     IReadOnlyList<TenantCredentialAdminDto> Credentials,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    int DocumentCaptureMinutes
+    int DocumentCaptureMinutes,
+    bool ReviewEnabled
 )
 {
     public static TenantAdminResponse From(Tenant tenant) => new(
@@ -95,7 +97,8 @@ public sealed record TenantAdminResponse(
             .ToList(),
         tenant.CreatedAt,
         tenant.UpdatedAt,
-        tenant.DocumentCaptureMinutes
+        tenant.DocumentCaptureMinutes,
+        tenant.ReviewEnabled
     );
 }
 
@@ -122,7 +125,8 @@ public sealed record JourneyLaunchRequest(
     string? HostReference,
     object? Metadata,
     string? Provider = null,
-    string? RiskVariant = null
+    string? RiskVariant = null,
+    bool? ReviewActionRequired = null
 );
 
 /// <summary>Erro de configuração do Tenant para a jornada pedida (HTTP 422).</summary>

@@ -94,6 +94,9 @@ public sealed record Tenant(
 
     /// <summary>Prazo para enviar o documento após a prova de vida aprovada (1.2.0).</summary>
     public int DocumentCaptureMinutes { get; init; } = DefaultDocumentCaptureMinutes;
+
+    /// <summary>Mesa de Verificação habilitada (1.3.0): o risco médio entra em revisão antes do resultado final.</summary>
+    public bool ReviewEnabled { get; init; }
 }
 
 public sealed record JourneySubject(
@@ -140,6 +143,15 @@ public sealed record JourneySession(
     public DocumentOutcome? DocumentOutcome { get; init; }
 
     public DocumentType? DocumentType { get; init; }
+
+    /// <summary>O host pediu que a Mesa escolha a ação (RELEASE ou AUTO_SIGN) ao aprovar (1.3.0).</summary>
+    public bool ReviewActionRequired { get; init; }
+
+    /// <summary>Situação da revisão pela Mesa; nula quando a jornada não passou pela Mesa.</summary>
+    public ReviewStatus? ReviewStatus { get; init; }
+
+    /// <summary>Rodada atual da revisão (1 na primeira; cada reabertura soma 1).</summary>
+    public int ReviewRound { get; init; }
 }
 
 public enum CallbackOutboxState
@@ -173,7 +185,16 @@ public sealed record AdminUser(
     string Email,
     string PasswordHash,
     bool Active
-);
+)
+{
+    /// <summary>Papel (1.3.0). Usuários anteriores são ADMIN.</summary>
+    public AdminRole Role { get; init; } = AdminRole.ADMIN;
+
+    public string? DisplayName { get; init; }
+
+    /// <summary>Tenants atribuídos (SUPERVISOR e ANALYST). ADMIN vê todos.</summary>
+    public IReadOnlyList<Guid> TenantIds { get; init; } = [];
+}
 
 public sealed record JourneyFaceAsset(
     Guid JourneyId,

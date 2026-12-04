@@ -1,0 +1,463 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2026-12-04T00:00:00.000Z",
+  "__export_source": "insomnia.desktop.app:v10.0.0",
+  "resources": [
+    {
+      "_id": "wrk_mesa_awface",
+      "_type": "workspace",
+      "parentId": null,
+      "name": "AWFace - Mesa de Verificação",
+      "scope": "collection",
+      "description": "Simulação da Mesa de Verificação no AWFace.\n\nPré-requisitos: Tenant com a Mesa habilitada (admin → Tenants → Risco) e uma jornada de MÉDIO risco concluída (PASSED + MEDIUM, documento capturado).\n\nMesa interna (usuário do AWFace): 0.1 Login → 1.1 Pendentes → 1.2 Detalhe → 1.3/1.4/1.5 Veredito.\nMesa externa do Tenant: pasta 2 (cabeçalho X-AWFace-Integration-Token; o analista é obrigatório).\nHost: pasta 3 (reabertura depois do prazo de 10 min).\n\nO veredito gera o webhook journey.review_completed para o awcofre, que aplica L/A/M."
+    },
+    {
+      "_id": "env_base",
+      "_type": "environment",
+      "parentId": "wrk_mesa_awface",
+      "name": "Base Environment",
+      "data": {
+        "base_url": "http://localhost:8101",
+        "email": "",
+        "password": "",
+        "token": "",
+        "integration_token": "",
+        "journeyId": "",
+        "round": 1,
+        "tenantId": "",
+        "analista": "Analista Mesa (teste)",
+        "since": "2026-12-01T00:00:00Z",
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-31T23:59:59Z"
+      },
+      "dataPropertyOrder": null,
+      "color": null,
+      "isPrivate": false,
+      "metaSortKey": 1
+    },
+    {
+      "_id": "fld_auth",
+      "_type": "request_group",
+      "parentId": "wrk_mesa_awface",
+      "name": "0. Autenticação (admin AWFace)",
+      "description": "",
+      "metaSortKey": 0
+    },
+    {
+      "_id": "fld_mesa",
+      "_type": "request_group",
+      "parentId": "wrk_mesa_awface",
+      "name": "1. Mesa interna (Bearer)",
+      "description": "Usuários ADMIN, SUPERVISOR ou ANALYST. ADMIN vê todos os Tenants; os demais, só os atribuídos.",
+      "metaSortKey": 1
+    },
+    {
+      "_id": "fld_ext",
+      "_type": "request_group",
+      "parentId": "wrk_mesa_awface",
+      "name": "2. Mesa externa do Tenant (token de integração)",
+      "description": "Só o Tenant do token, que precisa ter a Mesa habilitada.",
+      "metaSortKey": 2
+    },
+    {
+      "_id": "fld_host",
+      "_type": "request_group",
+      "parentId": "wrk_mesa_awface",
+      "name": "3. Host (awcofre)",
+      "description": "Chamadas que o awcofre faz sozinho; aqui para simular.",
+      "metaSortKey": 3
+    },
+    {
+      "_id": "fld_users",
+      "_type": "request_group",
+      "parentId": "wrk_mesa_awface",
+      "name": "4. Usuários da Mesa (ADMIN)",
+      "description": "",
+      "metaSortKey": 4
+    },
+    {
+      "_id": "req_login",
+      "_type": "request",
+      "parentId": "fld_auth",
+      "name": "0.1 Login",
+      "description": "Preencha email e password no ambiente. O token fica em _.token.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/awface/admin/login",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"{{ _.email }}\",\n  \"password\": \"{{ _.password }}\"\n}"
+      },
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 0,
+      "settingFollowRedirects": "global",
+      "afterResponseScript": "const b = insomnia.response.json();\nif (b && b.accessToken) { insomnia.environment.set('token', b.accessToken); }"
+    },
+    {
+      "_id": "req_me",
+      "_type": "request",
+      "parentId": "fld_auth",
+      "name": "0.2 Quem sou eu",
+      "description": "Papel e Tenants do usuário logado.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/awface/admin/me",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {},
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 1,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_pend",
+      "_type": "request",
+      "parentId": "fld_mesa",
+      "name": "1.1 Pendentes",
+      "description": "Mais antigas primeiro. Guarda a primeira em _.journeyId e _.round. Para filtrar: &tenantId={{ _.tenantId }}.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/awface/review/pending?since={{ _.since }}&limit=50",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {},
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 0,
+      "settingFollowRedirects": "global",
+      "afterResponseScript": "const l = insomnia.response.json();\nif (Array.isArray(l) && l.length) {\n  insomnia.environment.set('journeyId', l[0].journeyId);\n  insomnia.environment.set('round', l[0].round);\n}"
+    },
+    {
+      "_id": "req_det",
+      "_type": "request",
+      "parentId": "fld_mesa",
+      "name": "1.2 Detalhe (face e documento)",
+      "description": "Titular, risco, face e documento em base64 e rodadas. O acesso é registrado em awface_review_access_log.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/awface/review/{{ _.journeyId }}",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {},
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 1,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_apr",
+      "_type": "request",
+      "parentId": "fld_mesa",
+      "name": "1.3 Aprovar",
+      "description": "Conta com AcaoAprovacaoMesa L ou A: sem action. Analista = nome do cadastro do usuário.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/awface/review/{{ _.journeyId }}/verdict",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"verdict\": \"APPROVED\",\n  \"justification\": \"Face e documento conferem.\"\n}"
+      },
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 2,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_apr_rel",
+      "_type": "request",
+      "parentId": "fld_mesa",
+      "name": "1.4a Aprovar - liberar (conta M)",
+      "description": "Jornada com actionRequired = true (preferência M): o awcofre libera a assinatura por 10 minutos.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/awface/review/{{ _.journeyId }}/verdict",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"verdict\": \"APPROVED\",\n  \"action\": \"RELEASE\",\n  \"justification\": \"Face e documento conferem.\"\n}"
+      },
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 3,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_apr_sig",
+      "_type": "request",
+      "parentId": "fld_mesa",
+      "name": "1.4b Aprovar - assinar (conta M)",
+      "description": "Jornada com actionRequired = true (preferência M): o awcofre assina eletronicamente pelo signatário.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/awface/review/{{ _.journeyId }}/verdict",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"verdict\": \"APPROVED\",\n  \"action\": \"AUTO_SIGN\",\n  \"justification\": \"Face e documento conferem.\"\n}"
+      },
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 4,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_rep",
+      "_type": "request",
+      "parentId": "fld_mesa",
+      "name": "1.5 Reprovar",
+      "description": "Justificativa obrigatória. O awcofre bloqueia o signatário e avisa o remetente.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/awface/review/{{ _.journeyId }}/verdict",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"verdict\": \"REJECTED\",\n  \"justification\": \"Documento ilegível.\"\n}"
+      },
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 5,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_ind",
+      "_type": "request",
+      "parentId": "fld_mesa",
+      "name": "1.6 Indicadores",
+      "description": "Pendências e decisões por Tenant; por analista para SUPERVISOR e ADMIN.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/awface/review/indicators?from={{ _.from }}&to={{ _.to }}",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {},
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 6,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_xpend",
+      "_type": "request",
+      "parentId": "fld_ext",
+      "name": "2.1 Pendentes",
+      "description": "Preencha integration_token (token de integração do Tenant).",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/awface/review/pending?since={{ _.since }}&limit=50",
+      "headers": [
+        {
+          "name": "X-AWFace-Integration-Token",
+          "value": "{{ _.integration_token }}"
+        }
+      ],
+      "body": {},
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 0,
+      "settingFollowRedirects": "global",
+      "afterResponseScript": "const l = insomnia.response.json();\nif (Array.isArray(l) && l.length) {\n  insomnia.environment.set('journeyId', l[0].journeyId);\n  insomnia.environment.set('round', l[0].round);\n}"
+    },
+    {
+      "_id": "req_xdet",
+      "_type": "request",
+      "parentId": "fld_ext",
+      "name": "2.2 Detalhe",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/awface/review/{{ _.journeyId }}",
+      "headers": [
+        {
+          "name": "X-AWFace-Integration-Token",
+          "value": "{{ _.integration_token }}"
+        }
+      ],
+      "body": {},
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 1,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_xapr",
+      "_type": "request",
+      "parentId": "fld_ext",
+      "name": "2.3 Aprovar",
+      "description": "Na Mesa externa o analista é obrigatório. Inclua \"action\": \"RELEASE\" ou \"AUTO_SIGN\" se a jornada tiver actionRequired.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/awface/review/{{ _.journeyId }}/verdict",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "X-AWFace-Integration-Token",
+          "value": "{{ _.integration_token }}"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"verdict\": \"APPROVED\",\n  \"analyst\": \"{{ _.analista }}\",\n  \"justification\": \"Face e documento conferem.\"\n}"
+      },
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 2,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_xrep",
+      "_type": "request",
+      "parentId": "fld_ext",
+      "name": "2.4 Reprovar",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/awface/review/{{ _.journeyId }}/verdict",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "X-AWFace-Integration-Token",
+          "value": "{{ _.integration_token }}"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"verdict\": \"REJECTED\",\n  \"analyst\": \"{{ _.analista }}\",\n  \"justification\": \"Documento ilegível.\"\n}"
+      },
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 3,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_reopen",
+      "_type": "request",
+      "parentId": "fld_host",
+      "name": "3.1 Reabrir revisão (prazo vencido)",
+      "description": "Só revisão APROVADA. round = rodada aprovada: torna a chamada idempotente (repetida, devolve a rodada atual); outra rodada → 409. Normalmente feito pelo ReanaliseMesaWorker do awcofre.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/awface/journeys/{{ _.journeyId }}/review/reopen",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "X-AWFace-Integration-Token",
+          "value": "{{ _.integration_token }}"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"reason\": \"Prazo de assinatura vencido\",\n  \"round\": {{ _.round }}\n}"
+      },
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 0,
+      "settingFollowRedirects": "global",
+      "afterResponseScript": "const b = insomnia.response.json();\nif (b && b.round) { insomnia.environment.set('round', b.round); }"
+    },
+    {
+      "_id": "req_ulist",
+      "_type": "request",
+      "parentId": "fld_users",
+      "name": "4.1 Listar usuários",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/awface/admin/users",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {},
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 0,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_uadd",
+      "_type": "request",
+      "parentId": "fld_users",
+      "name": "4.2 Criar analista",
+      "description": "Senha com pelo menos 12 caracteres. ANALYST e SUPERVISOR precisam de tenantIds. Para editar, informe id (senha vazia mantém a atual).",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/awface/admin/users",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"id\": null,\n  \"email\": \"analista@exemplo.com.br\",\n  \"displayName\": \"Analista Mesa\",\n  \"role\": \"ANALYST\",\n  \"active\": true,\n  \"password\": \"TroqueEstaSenha!\",\n  \"tenantIds\": [\n    \"{{ _.tenantId }}\"\n  ]\n}"
+      },
+      "authentication": {},
+      "parameters": [],
+      "metaSortKey": 1,
+      "settingFollowRedirects": "global"
+    }
+  ]
+}

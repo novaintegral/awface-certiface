@@ -15,7 +15,9 @@ import { JourneyCompletionComponent } from './journey-completion/journey-complet
 import { JourneyDocumentComponent } from './journey-document/journey-document.component';
 import { AdminLoginComponent } from './admin/admin-login.component';
 import { AdminTenantsComponent } from './admin/admin-tenants.component';
-import { adminGuard } from './admin/admin.guard';
+import { AdminReviewComponent } from './admin/admin-review.component';
+import { AdminUsersComponent } from './admin/admin-users.component';
+import { adminGuard, adminRoleGuard } from './admin/admin.guard';
 
 const routes: Routes = [
   {
@@ -42,6 +44,16 @@ const routes: Routes = [
   {
     path: 'admin/tenants',
     component: AdminTenantsComponent,
+    canActivate: [adminRoleGuard],
+  },
+  {
+    path: 'admin/users',
+    component: AdminUsersComponent,
+    canActivate: [adminRoleGuard],
+  },
+  {
+    path: 'admin/review',
+    component: AdminReviewComponent,
     canActivate: [adminGuard],
   },
   {

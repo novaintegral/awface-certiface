@@ -22,7 +22,7 @@ export class AdminLoginComponent {
     this.awfaceService.loginAdminRemote({ email: this.email, password: this.password }).subscribe(authenticated => {
       this.password = '';
       if (authenticated) {
-        this.router.navigateByUrl('/admin/tenants');
+        this.router.navigateByUrl(this.awfaceService.getAdminHomeUrl());
         return;
       }
 

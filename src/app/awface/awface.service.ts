@@ -6,6 +6,12 @@ import {
   AWFACE_JOURNEY_LABELS,
   AwfaceAdminCredentials,
   AwfaceAdminLoginResponse,
+  AwfaceAdminRole,
+  AwfaceAdminUser,
+  AwfaceReviewDetail,
+  AwfaceReviewIndicators,
+  AwfaceReviewQueueItem,
+  AwfaceReviewVerdictRequest,
   AwfaceConsentDecision,
   AwfaceCompletionResult,
   AwfaceDocumentUploadRequest,
@@ -53,6 +59,8 @@ interface AwfaceAdminSession {
   token: string;
   expiresAt: string;
   email: string;
+  role?: AwfaceAdminRole;
+  displayName?: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -79,6 +87,8 @@ export class AwfaceService {
           token: response.accessToken,
           expiresAt: response.expiresAt,
           email: response.email,
+          role: response.role || 'ADMIN',
+          displayName: response.displayName,
         };
         sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(session));
         return true;
@@ -114,6 +124,56 @@ export class AwfaceService {
       this.logoutAdmin();
       return null;
     }
+  }
+
+  /** Papel do usuário logado (sessões anteriores à 1.3.0 são ADMIN). */
+  getAdminRole(): AwfaceAdminRole | null {
+    if (!this.getAdminToken()) {
+      return null;
+    }
+
+    try {
+      const session = JSON.parse(sessionStorage.getItem(ADMIN_SESSION_KEY) || '{}') as AwfaceAdminSession;
+      return session.role || 'ADMIN';
+    } catch {
+      return null;
+    }
+  }
+
+  /** Tela inicial após o login: cadastro para ADMIN, Mesa de Verificação para os demais. */
+  getAdminHomeUrl(): string {
+    return this.getAdminRole() === 'ADMIN' ? '/admin/tenants' : '/admin/review';
+  }
+
+  // ---------------------------------------------------------------- 1.3.0: usuários e Mesa de Verificação
+
+  listAdminUsers(): Observable<AwfaceAdminUser[]> {
+    return this.http.get<AwfaceAdminUser[]>(`${this.apiBaseUrl}/api/awface/admin/users`);
+  }
+
+  saveAdminUser(user: AwfaceAdminUser): Observable<AwfaceAdminUser> {
+    return this.http.post<AwfaceAdminUser>(`${this.apiBaseUrl}/api/awface/admin/users`, {
+      ...user,
+      password: user.password || null,
+      tenantIds: user.role === 'ADMIN' ? [] : user.tenantIds,
+    });
+  }
+
+  listPendingReviews(tenantId?: string): Observable<AwfaceReviewQueueItem[]> {
+    const query = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : '';
+    return this.http.get<AwfaceReviewQueueItem[]>(`${this.apiBaseUrl}/api/awface/review/pending${query}`);
+  }
+
+  getReview(journeyId: string): Observable<AwfaceReviewDetail> {
+    return this.http.get<AwfaceReviewDetail>(`${this.apiBaseUrl}/api/awface/review/${journeyId}`);
+  }
+
+  decideReview(journeyId: string, request: AwfaceReviewVerdictRequest): Observable<unknown> {
+    return this.http.post(`${this.apiBaseUrl}/api/awface/review/${journeyId}/verdict`, request);
+  }
+
+  getReviewIndicators(): Observable<AwfaceReviewIndicators> {
+    return this.http.get<AwfaceReviewIndicators>(`${this.apiBaseUrl}/api/awface/review/indicators`);
   }
 
   getJourneyToken(): string | null {
@@ -404,6 +464,7 @@ export class AwfaceService {
       callbackOAuthClientId: tenant.callbackOAuthClientId || '',
       callbackOAuthClientSecret: tenant.callbackOAuthClientSecret || '',
       documentCaptureMinutes: tenant.documentCaptureMinutes || 15,
+      reviewEnabled: Boolean(tenant.reviewEnabled),
     };
   }
 

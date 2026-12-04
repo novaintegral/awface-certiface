@@ -343,6 +343,7 @@ export class AdminTenantsComponent implements OnInit {
       callbackOAuthClientSecret: '',
       credentials: [],
       documentCaptureMinutes: 15,
+      reviewEnabled: false,
       createdAt: now,
       updatedAt: now,
     };

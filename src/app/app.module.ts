@@ -22,6 +22,8 @@ import { JourneyCompletionComponent } from './journey-completion/journey-complet
 import { JourneyDocumentComponent } from './journey-document/journey-document.component';
 import { AdminLoginComponent } from './admin/admin-login.component';
 import { AdminTenantsComponent } from './admin/admin-tenants.component';
+import { AdminReviewComponent } from './admin/admin-review.component';
+import { AdminUsersComponent } from './admin/admin-users.component';
 import { AwfaceAuthInterceptor } from './awface/awface-auth.interceptor';
 
 @NgModule({
@@ -43,7 +45,9 @@ import { AwfaceAuthInterceptor } from './awface/awface-auth.interceptor';
     JourneyCompletionComponent,
     JourneyDocumentComponent,
     AdminLoginComponent,
-    AdminTenantsComponent
+    AdminTenantsComponent,
+    AdminReviewComponent,
+    AdminUsersComponent
   ],
   imports: [
     BrowserModule,

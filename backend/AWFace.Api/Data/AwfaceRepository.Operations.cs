@@ -29,18 +29,23 @@ public sealed partial class AwfaceRepository
         await using var connection = await _db.OpenConnectionAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            select id, email, password_hash, active
+            select id, email, password_hash, active, role, display_name
             from awface_admin_user
             where lower(email) = lower(@email)
             """;
         command.Parameters.AddWithValue("email", email.Trim());
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
+        AdminUser user;
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
-            return null;
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                return null;
+            }
+
+            user = ReadAdmin(reader);
         }
 
-        return new AdminUser(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3));
+        return user with { TenantIds = await ListAdminTenantsAsync(connection, user.Id, cancellationToken) };
     }
 
     public async Task CreateAdminAsync(string email, string passwordHash, CancellationToken cancellationToken)

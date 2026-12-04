@@ -38,6 +38,8 @@ export interface AwfaceTenant {
   credentials: AwfaceLivenessCredential[];
   /** 1.2.0: prazo (min) para enviar o documento na jornada com documento. 5 a 60, padrão 15. */
   documentCaptureMinutes?: number;
+  /** 1.3.0: Mesa de Verificação habilitada (o risco médio entra em revisão). */
+  reviewEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -139,6 +141,95 @@ export interface AwfaceAdminLoginResponse {
   accessToken: string;
   expiresAt: string;
   email: string;
+  role?: AwfaceAdminRole;
+  displayName?: string;
+}
+
+/** 1.3.0: papéis. ADMIN cadastra e vê todos os Tenants; SUPERVISOR e ANALYST usam a Mesa nos Tenants atribuídos. */
+export type AwfaceAdminRole = 'ADMIN' | 'SUPERVISOR' | 'ANALYST';
+
+export interface AwfaceAdminUser {
+  id?: string;
+  email: string;
+  displayName?: string;
+  role: AwfaceAdminRole;
+  active: boolean;
+  /** Enviada só ao criar ou alterar a senha. */
+  password?: string;
+  tenantIds: string[];
+}
+
+/** 1.3.0: Mesa de Verificação. */
+export type AwfaceReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type AwfaceReviewVerdict = 'APPROVED' | 'REJECTED';
+export type AwfaceReviewAction = 'RELEASE' | 'AUTO_SIGN';
+
+export interface AwfaceReviewQueueItem {
+  journeyId: string;
+  tenantId: string;
+  tenantName: string;
+  externalClientId: string;
+  round: number;
+  startedAt: string;
+  riskLevel?: AwfaceRiskLevel;
+  riskScore?: number;
+  documentCaptured: boolean;
+  actionRequired: boolean;
+}
+
+export interface AwfaceReviewImage {
+  contentType: string;
+  imageBase64: string;
+}
+
+export interface AwfaceReviewRound {
+  round: number;
+  startedAt: string;
+  reopenReason?: string;
+  verdict?: AwfaceReviewVerdict;
+  action?: AwfaceReviewAction;
+  analystName?: string;
+  analystOrigin?: 'ADMIN' | 'INTEGRATION';
+  justification?: string;
+  decidedAt?: string;
+}
+
+export interface AwfaceReviewDetail {
+  journeyId: string;
+  tenantId: string;
+  tenantName: string;
+  externalClientId: string;
+  fullName: string;
+  cpf: string;
+  birthDate: string;
+  provider: string;
+  riskVariant?: string;
+  livenessResult?: string;
+  riskLevel?: AwfaceRiskLevel;
+  riskScore?: number;
+  documentOutcome?: string;
+  documentType?: string;
+  reviewStatus?: AwfaceReviewStatus;
+  reviewRound: number;
+  actionRequired: boolean;
+  createdAt: string;
+  face?: AwfaceReviewImage;
+  documentFront?: AwfaceReviewImage;
+  documentBack?: AwfaceReviewImage;
+  rounds: AwfaceReviewRound[];
+}
+
+export interface AwfaceReviewVerdictRequest {
+  verdict: AwfaceReviewVerdict;
+  action?: AwfaceReviewAction;
+  justification?: string;
+}
+
+export interface AwfaceReviewIndicators {
+  from: string;
+  to: string;
+  tenants: { tenantId: string; tenantName: string; pending: number; approved: number; rejected: number; averageDecisionMinutes?: number }[];
+  analysts: { analystName: string; approved: number; rejected: number; averageDecisionMinutes?: number }[];
 }
 
 /** DEFERRED: prova de vida concluída; a entrega ao sistema de origem segue em retentativa automática. */

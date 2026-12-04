@@ -70,6 +70,7 @@ builder.Services.AddSingleton<FaceAssetStorage>();
 builder.Services.AddSingleton<TenantWebhookClient>();
 builder.Services.AddHostedService<CallbackDispatcher>();
 builder.Services.AddScoped<DocumentCaptureService>();
+builder.Services.AddScoped<VerificationDeskService>();
 builder.Services.AddHostedService<DocumentDeadlineWorker>();
 builder.Services.AddHttpClient<CertifaceClient>();
 builder.Services.AddHttpClient("TenantCallback")
@@ -126,6 +127,7 @@ app.MapAdminEndpoints();
 app.MapJourneyLaunchEndpoints();
 app.MapJourneyEndpoints();
 app.MapFacetecEndpoints();
+app.MapReviewEndpoints();
 
 app.Run();
 

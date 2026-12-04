@@ -1,0 +1,398 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2026-12-03T00:00:00.000Z",
+  "__export_source": "insomnia.desktop.app:v10.0.0",
+  "resources": [
+    {
+      "_id": "wrk_mesa_awcofre",
+      "_type": "workspace",
+      "parentId": null,
+      "name": "AWCofre - Mesa de Verificação (Prova de Vida)",
+      "scope": "collection",
+      "description": "Simulação da Mesa de Verificação (risco MEDIUM), OAuth2 V2 (Bearer). Fluxo: 0 Obter token -> 1 Pendentes -> 2 Detalhar -> 3 Aprovar ou 4 Reprovar. Escopo: credencial global vê todas as contas; as demais, só as contas das suas Unidades de Negócio."
+    },
+    {
+      "_id": "env_base",
+      "_type": "environment",
+      "parentId": "wrk_mesa_awcofre",
+      "name": "Base Environment",
+      "data": {
+        "base_url": "http://localhost:44305",
+        "token": "",
+        "codigoJornada": "",
+        "analista": "Analista Mesa (teste)",
+        "desde": "2026-12-01T00:00:00",
+        "client_id": "",
+        "client_secret": ""
+      },
+      "dataPropertyOrder": null,
+      "color": null,
+      "isPrivate": false,
+      "metaSortKey": 1
+    },
+    {
+      "_id": "fld_auth",
+      "_type": "request_group",
+      "parentId": "wrk_mesa_awcofre",
+      "name": "0. Autenticação",
+      "description": "",
+      "metaSortKey": 0
+    },
+    {
+      "_id": "fld_mesa",
+      "_type": "request_group",
+      "parentId": "wrk_mesa_awcofre",
+      "name": "Mesa de Verificação",
+      "description": "",
+      "metaSortKey": 1
+    },
+    {
+      "_id": "fld_erros",
+      "_type": "request_group",
+      "parentId": "wrk_mesa_awcofre",
+      "name": "Cenários de erro",
+      "description": "",
+      "metaSortKey": 2
+    },
+    {
+      "_id": "req_auth",
+      "_type": "request",
+      "parentId": "fld_auth",
+      "name": "Obter token OAuth2 V2 (client_credentials)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/v2/Identity/auth",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/x-www-form-urlencoded"
+        }
+      ],
+      "body": {
+        "mimeType": "application/x-www-form-urlencoded",
+        "params": [
+          {
+            "name": "grant_type",
+            "value": "client_credentials"
+          },
+          {
+            "name": "client_id",
+            "value": "{{ _.client_id }}"
+          },
+          {
+            "name": "client_secret",
+            "value": "{{ _.client_secret }}"
+          }
+        ]
+      },
+      "parameters": [],
+      "authentication": {},
+      "description": "Gera o access_token (1 h) e grava em 'token'. Preencha client_id e client_secret de uma credencial de integração (global ou vinculada à Unidade de Negócio da conta do documento).",
+      "metaSortKey": 0,
+      "afterResponseScript": "const b = insomnia.response.json();\nif (b && b.access_token) { insomnia.environment.set('token', b.access_token); }",
+      "settingEncodeUrl": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_pend",
+      "_type": "request",
+      "parentId": "fld_mesa",
+      "name": "1. Listar pendentes",
+      "method": "GET",
+      "url": "{{ _.base_url }}/v2/ProvaVida/mesa/pendentes",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "description": "Jornadas em EM_ANALISE_MESA das contas da credencial. Grava a mais recente em 'codigoJornada'.",
+      "metaSortKey": 0,
+      "afterResponseScript": "const l = insomnia.response.json();\nif (Array.isArray(l) && l.length) {\n  l.sort((a,b) => String(b.dataHora).localeCompare(String(a.dataHora)));\n  insomnia.environment.set('codigoJornada', l[0].codigoJornada);\n}",
+      "settingEncodeUrl": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_pend_desde",
+      "_type": "request",
+      "parentId": "fld_mesa",
+      "name": "1b. Listar pendentes desde",
+      "method": "GET",
+      "url": "{{ _.base_url }}/v2/ProvaVida/mesa/pendentes?desde={{ _.desde }}",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "description": "Filtra pela data de envio à Mesa (conciliação de avisos perdidos).",
+      "metaSortKey": 1,
+      "afterResponseScript": "",
+      "settingEncodeUrl": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_det",
+      "_type": "request",
+      "parentId": "fld_mesa",
+      "name": "2. Detalhar jornada (face + documento)",
+      "method": "GET",
+      "url": "{{ _.base_url }}/v2/ProvaVida/mesa/{{ _.codigoJornada }}",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "description": "Dados, score, resultado padronizado e imagens em base64 (face e frente/verso do documento). Acesso auditado (PV_MESA_CONSULTA).",
+      "metaSortKey": 2,
+      "afterResponseScript": "",
+      "settingEncodeUrl": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_apr",
+      "_type": "request",
+      "parentId": "fld_mesa",
+      "name": "3. Aprovar (libera o signatário por 10 minutos)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/v2/ProvaVida/mesa/{{ _.codigoJornada }}/decisao",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"decisao\": \"APROVAR\",\n  \"analista\": \"{{ _.analista }}\",\n  \"justificativa\": \"Face e documento conferem.\"\n}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "description": "Libera o signatário para assinar pelo link, sem nova prova de vida, por 10 minutos. Resposta: estado APROVADA_MESA, liberadaAte e canaisNotificados. Vencido o prazo sem assinatura, a jornada volta para mesa/pendentes (nova análise, mesma face e documentos).",
+      "metaSortKey": 3,
+      "afterResponseScript": "",
+      "settingEncodeUrl": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_apr_ass",
+      "_type": "request",
+      "parentId": "fld_mesa",
+      "name": "3b. Aprovar e assinar (a Mesa assina pelo signatário)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/v2/ProvaVida/mesa/{{ _.codigoJornada }}/decisao",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"decisao\": \"APROVAR_ASSINAR\",\n  \"analista\": \"{{ _.analista }}\",\n  \"justificativa\": \"Face e documento conferem.\"\n}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "description": "A Mesa executa a assinatura eletrônica do signatário e só então grava a decisão. Resposta: estado FINALIZADA e canaisNotificados. Falha na assinatura: 502, nada gravado, jornada segue EM_ANALISE_MESA.",
+      "metaSortKey": 3.5,
+      "afterResponseScript": "",
+      "settingEncodeUrl": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_rep",
+      "_type": "request",
+      "parentId": "fld_mesa",
+      "name": "4. Reprovar",
+      "method": "POST",
+      "url": "{{ _.base_url }}/v2/ProvaVida/mesa/{{ _.codigoJornada }}/decisao",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"decisao\": \"REPROVAR\",\n  \"analista\": \"{{ _.analista }}\",\n  \"justificativa\": \"Documento não corresponde à face capturada.\"\n}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "description": "Estado -> REPROVADA_MESA; bloqueia o signatário e avisa o remetente. Justificativa obrigatória.",
+      "metaSortKey": 4,
+      "afterResponseScript": "",
+      "settingEncodeUrl": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_e401",
+      "_type": "request",
+      "parentId": "fld_erros",
+      "name": "401 - sem token",
+      "method": "GET",
+      "url": "{{ _.base_url }}/v2/ProvaVida/mesa/pendentes",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "description": "Esperado: 401.",
+      "metaSortKey": 0,
+      "afterResponseScript": "",
+      "settingEncodeUrl": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_e400",
+      "_type": "request",
+      "parentId": "fld_erros",
+      "name": "400 - reprovar sem justificativa",
+      "method": "POST",
+      "url": "{{ _.base_url }}/v2/ProvaVida/mesa/{{ _.codigoJornada }}/decisao",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"decisao\": \"REPROVAR\",\n  \"analista\": \"{{ _.analista }}\",\n  \"justificativa\": \"\"\n}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "description": "Esperado: 400.",
+      "metaSortKey": 1,
+      "afterResponseScript": "",
+      "settingEncodeUrl": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_e400b",
+      "_type": "request",
+      "parentId": "fld_erros",
+      "name": "400 - decisão inválida",
+      "method": "POST",
+      "url": "{{ _.base_url }}/v2/ProvaVida/mesa/{{ _.codigoJornada }}/decisao",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"decisao\": \"TALVEZ\",\n  \"analista\": \"{{ _.analista }}\"\n}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "description": "Esperado: 400 (aceitos: APROVAR, APROVAR_ASSINAR, REPROVAR).",
+      "metaSortKey": 2,
+      "afterResponseScript": "",
+      "settingEncodeUrl": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_e404",
+      "_type": "request",
+      "parentId": "fld_erros",
+      "name": "404 - jornada inexistente",
+      "method": "GET",
+      "url": "{{ _.base_url }}/v2/ProvaVida/mesa/00000000-0000-0000-0000-000000000000",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        }
+      ],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "description": "Esperado: 404 (inexistente ou de conta não vinculada).",
+      "metaSortKey": 3,
+      "afterResponseScript": "",
+      "settingEncodeUrl": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_e409",
+      "_type": "request",
+      "parentId": "fld_erros",
+      "name": "409 - decidir de novo",
+      "method": "POST",
+      "url": "{{ _.base_url }}/v2/ProvaVida/mesa/{{ _.codigoJornada }}/decisao",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"decisao\": \"APROVAR_ASSINAR\",\n  \"analista\": \"{{ _.analista }}\",\n  \"justificativa\": \"Segunda decisão\"\n}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "description": "Rode depois de 3 ou 4. Esperado: 409 (decisão imutável).",
+      "metaSortKey": 4,
+      "afterResponseScript": "",
+      "settingEncodeUrl": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_e401v1",
+      "_type": "request",
+      "parentId": "fld_erros",
+      "name": "401 - token V1 (Authorization: Token) não é aceito",
+      "method": "GET",
+      "url": "{{ _.base_url }}/v2/ProvaVida/mesa/pendentes",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Token qualquer-token-v1"
+        }
+      ],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "description": "Esperado: 401.",
+      "metaSortKey": 0.5,
+      "afterResponseScript": "",
+      "settingEncodeUrl": true,
+      "settingFollowRedirects": "global"
+    }
+  ]
+}

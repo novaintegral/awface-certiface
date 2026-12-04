@@ -9,6 +9,20 @@ e o projeto utiliza [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ### Adicionado
 
+- Mesa de Verificação (1.3.0): com a Mesa habilitada no Tenant (`reviewEnabled`), a jornada aprovada com risco médio
+  entra em revisão (`review.status = PENDING` no webhook de conclusão) e o veredito do analista sai no novo evento
+  `journey.review_completed` (`APPROVED`/`REJECTED`, ação `RELEASE`/`AUTO_SIGN` quando o Host pede com
+  `reviewActionRequired`, analista e justificativa). Todo webhook passa a ter o campo `event`.
+- APIs da Mesa: `GET /api/awface/review/pending`, `GET /api/awface/review/{id}` (titular, risco, face e documento;
+  acesso auditado), `POST /api/awface/review/{id}/verdict`, `GET /api/awface/review/indicators`; reabertura pelo Host
+  em `POST /api/awface/journeys/{id}/review/reopen` (nova rodada com as mesmas evidências; com `round`, a rodada
+  aprovada que o Host está reabrindo, a chamada é idempotente).
+- Papéis de usuário (`ADMIN`, `SUPERVISOR`, `ANALYST`) com Tenants atribuídos; cadastro em
+  `GET|POST /api/awface/admin/users` e tela "Usuários". Usuários existentes ficam `ADMIN`. Cadastro de Tenants e
+  variantes passa a exigir `ADMIN`.
+- Tela "Mesa de Verificação" no admin: fila por Tenant, evidências, veredito e indicadores.
+- Migração `202612040001_verification_desk` (aplicada na subida da API).
+
 - Provedor de biometria por jornada (`provider`, hoje só `CERTIFACE`) e por
   credencial do Tenant.
 - Variantes de risco por Tenant e provedor (`awface_risk_variant` /

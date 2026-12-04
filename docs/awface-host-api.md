@@ -50,6 +50,7 @@ Request:
   "hostReference": "document-789",
   "provider": "CERTIFACE",
   "riskVariant": "padrao",
+  "reviewActionRequired": false,
   "metadata": {
     "documentId": "document-789",
     "contractId": "contract-456"
@@ -295,6 +296,91 @@ Observações:
 - `deviceLocation` pode ser `null` quando o usuário negar a permissão de localização, o browser não suportar geolocalização ou a captura exceder o timeout.
 - O Host deve responder HTTP `2xx` para que o AWFace considere o callback entregue com sucesso.
 - Responda rapidamente (timeout padrão de 10 s) e processe de forma assíncrona no Host, se necessário.
+- `event` (1.3.0) diz o tipo do evento: `journey.completed` (resultado da jornada, acima) ou
+  `journey.review_completed` (veredito da Mesa, seção 5). Payloads sem `event` são `journey.completed`.
+
+## 5. Mesa de Verificação (1.3.0)
+
+Com a Mesa habilitada no Tenant (admin, aba Risco), a jornada **aprovada com `riskLevel = MEDIUM`** entra em revisão
+depois da etapa de documento. O AWFace decide sobre a identidade; o Host aplica a consequência (liberar a assinatura,
+assinar pelo signatário, bloquear). Sem a Mesa habilitada, nada muda: o Host recebe o risco médio e decide sozinho.
+
+### 5.1 Início da revisão
+
+O webhook `journey.completed` sai normalmente, com o bloco `review`:
+
+```json
+"review": { "status": "PENDING", "round": 1, "actionRequired": false }
+```
+
+`review` é `null` quando a jornada não entrou na Mesa. Com `status = PENDING`, o Host aguarda o veredito.
+
+No lançamento da jornada, `reviewActionRequired: true` pede que o analista escolha, ao aprovar, a ação que o Host
+deve executar (`RELEASE` = liberar a assinatura, `AUTO_SIGN` = assinar pelo signatário). O AWFace não interpreta a
+ação: só a exige do analista e a repassa ao Host.
+
+### 5.2 Veredito: webhook `journey.review_completed`
+
+Mesmos headers, assinatura e retentativa do `journey.completed`; um evento por rodada de revisão.
+
+```json
+{
+  "eventId": "8b2a...",
+  "event": "journey.review_completed",
+  "journeyId": "00000000-0000-0000-0000-000000000000",
+  "tenantId": "11111111-1111-1111-1111-111111111111",
+  "idExternoCliente": "123456",
+  "appkey": "provider-appkey",
+  "review": {
+    "status": "APPROVED",
+    "round": 1,
+    "verdict": "APPROVED",
+    "action": "RELEASE",
+    "analyst": "Ana Souza",
+    "analystOrigin": "ADMIN",
+    "justification": "Face e documento conferem.",
+    "decidedAt": "2026-12-04T13:07:18.0000000+00:00"
+  }
+}
+```
+
+- `verdict`: `APPROVED` ou `REJECTED` (reprovação sempre com `justification`).
+- `action`: só na aprovação de jornada lançada com `reviewActionRequired: true`; senão `null`.
+- `analystOrigin`: `ADMIN` (usuário do AWFace) ou `INTEGRATION` (Mesa externa do Tenant).
+
+### 5.3 Reabertura pelo Host
+
+Revisão aprovada que precisa de nova análise com as mesmas evidências (ex.: o prazo que o Host deu para assinar
+venceu sem assinatura):
+
+```http
+POST /api/awface/journeys/{journeyId}/review/reopen
+X-AWFace-Integration-Token: awf_demo_token
+Content-Type: application/json
+
+{ "reason": "Prazo de assinatura vencido", "round": 1 }
+```
+
+Resposta `200`: `{ "journeyId": "...", "round": 2, "reviewStatus": "PENDING" }`. `409` quando a revisão não está
+aprovada. `round` (opcional, recomendado) é a rodada aprovada que o Host está reabrindo: torna a chamada idempotente
+(repetida depois de reaberta, devolve a rodada atual) e recusa com `409` se outra rodada já foi aprovada. A nova rodada volta para a fila da Mesa e gera um novo `journey.review_completed` quando decidida.
+
+### 5.4 APIs da Mesa
+
+Usuários do AWFace (`Authorization: Bearer`, papéis `ADMIN`, `SUPERVISOR` e `ANALYST`) ou a Mesa externa de um Tenant
+(`X-AWFace-Integration-Token`, só aquele Tenant, que precisa ter a Mesa habilitada). `ADMIN` vê todos os Tenants;
+os demais, só os atribuídos no cadastro de usuários.
+
+| Chamada | Para quê |
+| --- | --- |
+| `GET /api/awface/review/pending?tenantId=&since=&limit=` | Jornadas aguardando análise, mais antigas primeiro |
+| `GET /api/awface/review/{journeyId}` | Titular (nome, CPF, nascimento), risco, documento, face e documento em base64 e rodadas. Todo acesso é registrado em `awface_review_access_log` |
+| `POST /api/awface/review/{journeyId}/verdict` | `{ "verdict": "APPROVED", "action": "RELEASE", "analyst": "...", "justification": "..." }` |
+| `GET /api/awface/review/indicators?from=&to=` | Pendências e decisões por Tenant (e por analista, para supervisor e administrador); padrão: últimos 30 dias |
+
+No veredito, `analyst` é obrigatório só na Mesa externa; para usuários do AWFace vale o nome do cadastro (ou o e-mail).
+`action` é obrigatória na aprovação de jornada com `actionRequired`. `400` para dados inválidos, `404` para jornada
+fora do escopo, `409` para revisão já decidida.
 
 ## Erros
 

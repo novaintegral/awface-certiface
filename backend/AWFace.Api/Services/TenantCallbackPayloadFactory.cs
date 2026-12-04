@@ -8,6 +8,8 @@ namespace AWFace.Api.Services;
 public static class TenantCallbackPayloadFactory
 {
     private const string CompletedStatus = "completo";
+    public const string JourneyCompletedEvent = "journey.completed";
+    public const string ReviewCompletedEvent = "journey.review_completed";
 
     public static JsonObject Create(
         JourneySession journey,
@@ -38,6 +40,8 @@ public static class TenantCallbackPayloadFactory
 
         var payload = new JsonObject
         {
+            // 1.3.0: tipo do evento. journey.completed = resultado da jornada; journey.review_completed = veredito da Mesa.
+            ["event"] = JourneyCompletedEvent,
             ["status"] = CompletedStatus,
             ["appkey"] = appkey,
             ["journeyId"] = journey.Id.ToString(),
@@ -51,7 +55,9 @@ public static class TenantCallbackPayloadFactory
             ["livenessResult"] = outcome?.LivenessResult?.ToString(),
             ["riskLevel"] = outcome?.RiskLevel?.ToString(),
             ["riskScore"] = outcome?.Score,
-            ["documentCaptured"] = false
+            ["documentCaptured"] = false,
+            // 1.3.0: preenchido quando a jornada entra na Mesa de Verificação (status PENDING)
+            ["review"] = null
         };
 
         return payload;
