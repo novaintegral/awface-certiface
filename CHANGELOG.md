@@ -7,6 +7,14 @@ e o projeto utiliza [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+## [1.3.1] - 2026-12-04
+
+### Alterado
+
+- Tela de início da prova de vida (FaceTec v9 e v10): imagem de orientações (fundo neutro, sem acessórios, boa
+  iluminação) entre o nome do signatário e o botão; sem a borda azul do quadro; sem o rótulo "Prova de vida" e o
+  tipo da jornada; status "Tudo pronto!" e link "Cancelar".
+
 ## [1.3.0] - 2026-12-04
 
 ### Adicionado
@@ -176,7 +184,8 @@ Release de segurança e confiabilidade (fases 0 e 1 do estudo de código de 27/1
 - Deploy on-premise com frontend, API e PostgreSQL em Docker Compose.
 - Controle de release SemVer unificado entre frontend, backend e Docker.
 
-[Não publicado]: https://github.com/novaintegral/awface-certiface/compare/v1.3.0...HEAD
+[Não publicado]: https://github.com/novaintegral/awface-certiface/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/novaintegral/awface-certiface/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/novaintegral/awface-certiface/compare/v1.1.2...v1.3.0
 [1.1.2]: https://github.com/novaintegral/awface-certiface/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/novaintegral/awface-certiface/compare/v1.1.0...v1.1.1
