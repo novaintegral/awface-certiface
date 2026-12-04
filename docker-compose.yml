@@ -33,7 +33,7 @@ services:
   #     - awface-db
 
   awface-api:
-    # image: "novaintegral/awface-api:${AWFACE_VERSION:-1.0.3}"
+    # image: "novaintegral/awface-api:${AWFACE_VERSION:-1.3.0}"
     build:
       context: .
       dockerfile: backend/AWFace.Api/Dockerfile
@@ -45,7 +45,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
       ASPNETCORE_URLS: "http://+:5500"
-      AWFACE_VERSION: "${AWFACE_VERSION:-1.0.3}"
+      AWFACE_VERSION: "${AWFACE_VERSION:-1.3.0}"
       AWFACE_BUILD_COMMIT: "${AWFACE_BUILD_COMMIT:-unknown}"
       AWFACE_BUILD_DATE: "${AWFACE_BUILD_DATE:-unknown}"
       ConnectionStrings__Awface: "Host=awface-db;Port=5432;Database=${POSTGRES_DB:-awface};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-sdsign@575719};Search Path=public;Include Error Detail=true"
@@ -78,7 +78,7 @@ services:
       - ./docker-data/awface-storage:/app/storage
 
   awface-front:
-    # image: "novaintegral/awface-front:${AWFACE_VERSION:-1.0.3}"
+    # image: "novaintegral/awface-front:${AWFACE_VERSION:-1.3.0}"
     build:
       context: .
       dockerfile: Dockerfile

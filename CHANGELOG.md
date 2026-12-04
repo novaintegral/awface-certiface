@@ -7,9 +7,11 @@ e o projeto utiliza [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+## [1.3.0] - 2026-12-04
+
 ### Adicionado
 
-- Mesa de Verificação (1.3.0): com a Mesa habilitada no Tenant (`reviewEnabled`), a jornada aprovada com risco médio
+- Mesa de Verificação: com a Mesa habilitada no Tenant (`reviewEnabled`), a jornada aprovada com risco médio
   entra em revisão (`review.status = PENDING` no webhook de conclusão) e o veredito do analista sai no novo evento
   `journey.review_completed` (`APPROVED`/`REJECTED`, ação `RELEASE`/`AUTO_SIGN` quando o Host pede com
   `reviewActionRequired`, analista e justificativa). Todo webhook passa a ter o campo `event`.
@@ -174,7 +176,8 @@ Release de segurança e confiabilidade (fases 0 e 1 do estudo de código de 27/1
 - Deploy on-premise com frontend, API e PostgreSQL em Docker Compose.
 - Controle de release SemVer unificado entre frontend, backend e Docker.
 
-[Não publicado]: https://github.com/novaintegral/awface-certiface/compare/v1.1.2...HEAD
+[Não publicado]: https://github.com/novaintegral/awface-certiface/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/novaintegral/awface-certiface/compare/v1.1.2...v1.3.0
 [1.1.2]: https://github.com/novaintegral/awface-certiface/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/novaintegral/awface-certiface/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/novaintegral/awface-certiface/compare/v1.0.3...v1.1.0
