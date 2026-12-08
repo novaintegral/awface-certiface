@@ -1,6 +1,6 @@
 {
   "name": "awface",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "scripts": {
     "ng": "ng",
     "prestart": "npm run version:sync && npm run version:verify",

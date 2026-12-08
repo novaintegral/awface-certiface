@@ -7,6 +7,15 @@ e o projeto utiliza [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+## [1.3.2] - 2026-12-08
+
+### Alterado
+
+- Mesa de Verificação: busca por CPF na fila (`GET /api/awface/review/pending?cpf=`, busca exata; 400 se o CPF
+  estiver incompleto); a fila passa a trazer nome e CPF do titular.
+- Tela da Mesa em três colunas (fila | evidências | indicadores dos últimos 30 dias), responsiva; cards com o
+  resumo legível (nome, CPF, Tenant, data, documento, rodada) sem cortar o texto.
+
 ## [1.3.1] - 2026-12-04
 
 ### Alterado
