@@ -68,7 +68,9 @@ public sealed record ReviewQueueItem(
     RiskLevel? RiskLevel,
     int? RiskScore,
     bool DocumentCaptured,
-    bool ActionRequired
+    bool ActionRequired,
+    string? FullName = null,
+    string? Cpf = null
 );
 
 /// <summary>Uma rodada de revisão da jornada (a reabertura cria a próxima).</summary>

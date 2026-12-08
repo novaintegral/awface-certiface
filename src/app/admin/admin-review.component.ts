@@ -29,6 +29,8 @@ export class AdminReviewComponent implements OnInit, OnDestroy {
 
   items: AwfaceReviewQueueItem[] = [];
   tenantFilter = '';
+  cpfSearch = '';
+  cpfApplied = '';
   detail: AwfaceReviewDetail | null = null;
   indicators: AwfaceReviewIndicators | null = null;
 
@@ -76,8 +78,43 @@ export class AdminReviewComponent implements OnInit, OnDestroy {
     this.loadIndicators();
   }
 
+  get cpfComplete(): boolean {
+    return this.cpfSearch.replace(/\D/g, '').length === 11;
+  }
+
+  onCpfInput(value: string): void {
+    const digits = (value || '').replace(/\D/g, '').slice(0, 11);
+    let masked = digits;
+    if (digits.length > 9) {
+      masked = `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+    } else if (digits.length > 6) {
+      masked = `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+    } else if (digits.length > 3) {
+      masked = `${digits.slice(0, 3)}.${digits.slice(3)}`;
+    }
+    setTimeout(() => this.cpfSearch = masked);
+  }
+
+  searchByCpf(): void {
+    const digits = this.cpfSearch.replace(/\D/g, '');
+    if (digits.length !== 11) {
+      this.error = 'Informe o CPF completo (11 dígitos).';
+      return;
+    }
+    this.error = '';
+    this.cpfApplied = digits;
+    this.loadQueue();
+  }
+
+  clearCpf(): void {
+    this.cpfSearch = '';
+    this.cpfApplied = '';
+    this.error = '';
+    this.loadQueue();
+  }
+
   loadQueue(): void {
-    this.awfaceService.listPendingReviews().subscribe({
+    this.awfaceService.listPendingReviews(undefined, this.cpfApplied || undefined).subscribe({
       next: items => this.items = items,
       error: error => this.error = this.describeError(error, 'Não foi possível carregar a fila da Mesa.'),
     });

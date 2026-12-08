@@ -159,8 +159,16 @@ export class AwfaceService {
     });
   }
 
-  listPendingReviews(tenantId?: string): Observable<AwfaceReviewQueueItem[]> {
-    const query = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : '';
+  /** cpf: busca exata (11 dígitos); o AWFace guarda o CPF como hash. */
+  listPendingReviews(tenantId?: string, cpf?: string): Observable<AwfaceReviewQueueItem[]> {
+    const params = new URLSearchParams();
+    if (tenantId) {
+      params.set('tenantId', tenantId);
+    }
+    if (cpf) {
+      params.set('cpf', cpf);
+    }
+    const query = params.toString() ? `?${params.toString()}` : '';
     return this.http.get<AwfaceReviewQueueItem[]>(`${this.apiBaseUrl}/api/awface/review/pending${query}`);
   }
 

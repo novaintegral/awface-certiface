@@ -23,10 +23,16 @@ public static class ReviewEndpoints
             Guid? tenantId,
             DateTimeOffset? since,
             int? limit,
+            string? cpf,
             HttpContext httpContext,
             VerificationDeskService desk,
             CancellationToken cancellationToken) =>
-            Results.Ok(await desk.ListPendingAsync(ReviewAccessFilter.Scope(httpContext), tenantId, since, limit, cancellationToken)));
+        {
+            var items = await desk.ListPendingAsync(ReviewAccessFilter.Scope(httpContext), tenantId, since, limit, cancellationToken, cpf);
+            return items is null
+                ? Results.BadRequest(new[] { new { field = "cpf", message = "Informe o CPF completo (11 dígitos)." } })
+                : Results.Ok(items);
+        });
 
         group.MapGet("/indicators", async (
             DateTimeOffset? from,

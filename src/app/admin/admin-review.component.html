@@ -1,5 +1,5 @@
 <main class="admin-shell admin-workspace">
-  <div class="container-fluid admin-container">
+  <div class="container-fluid admin-container review-container">
     <header class="admin-header d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
       <div>
         <p class="eyebrow">AWFace Master</p>
@@ -16,159 +16,193 @@
     <p class="alert alert-success compact-alert" *ngIf="message">{{ message }}</p>
     <p class="alert alert-danger compact-alert" *ngIf="error">{{ error }}</p>
 
-    <section class="row g-3 g-xl-4 align-items-start">
-      <aside class="col-12 col-lg-4 col-xl-3">
+    <section class="review-layout">
+      <aside class="review-queue">
         <div class="tenant-sidebar">
-          <div class="d-flex align-items-center justify-content-between mb-2">
+          <div class="d-flex align-items-center justify-content-between">
             <strong>Pendentes ({{ filteredItems.length }})</strong>
+            <span class="text-muted small" *ngIf="cpfApplied">CPF {{ formatCpf(cpfApplied) }}</span>
           </div>
 
-          <select class="form-select mb-3" name="tenantFilter" [(ngModel)]="tenantFilter" *ngIf="tenants.length > 1">
+          <form class="review-search" (ngSubmit)="searchByCpf()">
+            <label class="visually-hidden" for="cpfSearch">Buscar por CPF</label>
+            <input
+              id="cpfSearch"
+              class="form-control"
+              name="cpfSearch"
+              inputmode="numeric"
+              autocomplete="off"
+              maxlength="14"
+              placeholder="Buscar por CPF"
+              [(ngModel)]="cpfSearch"
+              (ngModelChange)="onCpfInput($event)"
+            />
+            <button type="submit" class="btn btn-primary" [disabled]="!cpfComplete">Buscar</button>
+            <button type="button" class="btn btn-outline-secondary" *ngIf="cpfApplied" (click)="clearCpf()" aria-label="Limpar a busca por CPF">Limpar</button>
+          </form>
+
+          <select class="form-select" name="tenantFilter" [(ngModel)]="tenantFilter" *ngIf="tenants.length > 1">
             <option value="">Todos os Tenants</option>
             <option *ngFor="let tenant of tenants" [value]="tenant.id">{{ tenant.name }}</option>
           </select>
 
-          <p class="text-muted small" *ngIf="!filteredItems.length">Nenhuma jornada aguardando análise.</p>
+          <p class="text-muted small mb-0" *ngIf="!filteredItems.length">
+            {{ cpfApplied ? 'Nenhuma jornada deste CPF aguardando análise.' : 'Nenhuma jornada aguardando análise.' }}
+          </p>
 
-          <div class="tenant-list">
+          <div class="review-list">
             <button
               type="button"
-              class="tenant-item"
+              class="review-card"
               *ngFor="let item of filteredItems"
               [class.selected]="item.journeyId === detail?.journeyId"
               (click)="open(item)"
             >
-              <span class="tenant-name">{{ item.tenantName }}</span>
-              <span class="badge rounded-pill text-bg-warning">Risco {{ riskLabel(item.riskLevel) }}{{ item.riskScore != null ? ' · ' + item.riskScore : '' }}</span>
-              <small>Desde {{ item.startedAt | date: 'dd/MM/yyyy HH:mm' }}{{ item.round > 1 ? ' · rodada ' + item.round : '' }}</small>
-              <small>{{ item.documentCaptured ? 'Com documento' : 'Sem documento' }}{{ item.actionRequired ? ' · Mesa escolhe a ação' : '' }}</small>
+              <span class="review-card-head">
+                <span class="review-card-name" [title]="item.fullName || item.externalClientId">{{ item.fullName || 'Referência ' + item.externalClientId }}</span>
+                <span class="badge rounded-pill text-bg-warning review-risk">{{ riskLabel(item.riskLevel) }}{{ item.riskScore != null ? ' · ' + item.riskScore : '' }}</span>
+              </span>
+              <span class="review-card-line">{{ item.cpf || 'CPF não informado' }} · {{ item.tenantName }}</span>
+              <span class="review-card-meta">
+                <span>{{ item.startedAt | date: 'dd/MM HH:mm' }}</span>
+                <span [class.text-success]="item.documentCaptured">{{ item.documentCaptured ? 'Com documento' : 'Sem documento' }}</span>
+                <span *ngIf="item.round > 1">Rodada {{ item.round }}</span>
+                <span *ngIf="item.actionRequired">Mesa escolhe a ação</span>
+              </span>
             </button>
           </div>
         </div>
-
-        <div class="tenant-sidebar mt-3" *ngIf="indicators">
-          <strong>Últimos 30 dias</strong>
-          <table class="table table-sm mt-2 mb-0 review-table">
-            <thead>
-              <tr><th>Tenant</th><th>Pend.</th><th>Aprov.</th><th>Reprov.</th><th>Min.</th></tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let row of indicators.tenants">
-                <td>{{ row.tenantName }}</td>
-                <td>{{ row.pending }}</td>
-                <td>{{ row.approved }}</td>
-                <td>{{ row.rejected }}</td>
-                <td>{{ row.averageDecisionMinutes ?? '-' }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <table class="table table-sm mt-3 mb-0 review-table" *ngIf="indicators.analysts.length">
-            <thead>
-              <tr><th>Analista</th><th>Aprov.</th><th>Reprov.</th><th>Min.</th></tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let row of indicators.analysts">
-                <td>{{ row.analystName }}</td>
-                <td>{{ row.approved }}</td>
-                <td>{{ row.rejected }}</td>
-                <td>{{ row.averageDecisionMinutes ?? '-' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
       </aside>
 
-      <section class="col-12 col-lg-8 col-xl-9">
-        <div class="tenant-editor" *ngIf="!detail && !loadingDetail">
-          <h2>Selecione uma jornada</h2>
-          <p class="text-muted mb-0">Compare a face capturada com o documento e com os dados do titular, e registre o veredito.
-            O sistema de origem aplica a consequência: liberar a assinatura, assinar pelo signatário ou bloquear.</p>
-        </div>
-
-        <div class="tenant-editor" *ngIf="loadingDetail">
-          <p class="mb-0">Carregando a jornada...</p>
-        </div>
-
-        <div class="tenant-editor" *ngIf="detail">
-          <div class="editor-title d-flex flex-column flex-md-row align-items-md-start justify-content-between gap-3">
-            <div>
-              <h2>{{ detail.fullName }}</h2>
-              <p class="mb-0">{{ detail.tenantName }} · referência {{ detail.externalClientId }} · rodada {{ detail.reviewRound }}</p>
-            </div>
-            <span class="badge rounded-pill status-pill text-bg-warning">{{ verdictLabel(detail.reviewStatus === 'PENDING' ? undefined : detail.reviewStatus) }}</span>
+      <section class="review-detail">
+          <div class="tenant-editor" *ngIf="!detail && !loadingDetail">
+            <h2>Selecione uma jornada</h2>
+            <p class="text-muted mb-0">Compare a face capturada com o documento e com os dados do titular, e registre o veredito.
+              O sistema de origem aplica a consequência: liberar a assinatura, assinar pelo signatário ou bloquear.</p>
           </div>
 
-          <div class="row g-3 mb-3">
-            <div class="col-6 col-xl-3"><span class="form-label d-block">CPF</span>{{ formatCpf(detail.cpf) }}</div>
-            <div class="col-6 col-xl-3"><span class="form-label d-block">Nascimento</span>{{ detail.birthDate | date: 'dd/MM/yyyy' }}</div>
-            <div class="col-6 col-xl-3"><span class="form-label d-block">Risco</span>{{ riskLabel(detail.riskLevel) }}{{ detail.riskScore != null ? ' (score ' + detail.riskScore + ')' : '' }}</div>
-            <div class="col-6 col-xl-3"><span class="form-label d-block">Documento</span>{{ documentLabel(detail.documentOutcome, detail.documentType) }}</div>
+          <div class="tenant-editor" *ngIf="loadingDetail">
+            <p class="mb-0">Carregando a jornada...</p>
           </div>
 
-          <div class="row g-3 review-images">
-            <figure class="col-12 col-md-4">
-              <figcaption class="form-label">Face capturada</figcaption>
-              <img *ngIf="imageSource(detail.face) as src" [src]="src" alt="Face capturada na prova de vida" />
-              <p class="text-muted small" *ngIf="!detail.face">Imagem não disponível.</p>
-            </figure>
-            <figure class="col-12 col-md-4">
-              <figcaption class="form-label">Documento · frente</figcaption>
-              <img *ngIf="imageSource(detail.documentFront) as src" [src]="src" alt="Frente do documento" />
-              <p class="text-muted small" *ngIf="!detail.documentFront">Não enviado.</p>
-            </figure>
-            <figure class="col-12 col-md-4">
-              <figcaption class="form-label">Documento · verso</figcaption>
-              <img *ngIf="imageSource(detail.documentBack) as src" [src]="src" alt="Verso do documento" />
-              <p class="text-muted small" *ngIf="!detail.documentBack">Não enviado.</p>
-            </figure>
+          <div class="tenant-editor" *ngIf="detail">
+            <div class="editor-title d-flex flex-column flex-md-row align-items-md-start justify-content-between gap-3">
+              <div>
+                <h2>{{ detail.fullName }}</h2>
+                <p class="mb-0">{{ detail.tenantName }} · referência {{ detail.externalClientId }} · rodada {{ detail.reviewRound }}</p>
+              </div>
+              <span class="badge rounded-pill status-pill text-bg-warning">{{ verdictLabel(detail.reviewStatus === 'PENDING' ? undefined : detail.reviewStatus) }}</span>
+            </div>
+
+            <div class="row g-3 mb-3">
+              <div class="col-6 col-xl-3"><span class="form-label d-block">CPF</span>{{ formatCpf(detail.cpf) }}</div>
+              <div class="col-6 col-xl-3"><span class="form-label d-block">Nascimento</span>{{ detail.birthDate | date: 'dd/MM/yyyy' }}</div>
+              <div class="col-6 col-xl-3"><span class="form-label d-block">Risco</span>{{ riskLabel(detail.riskLevel) }}{{ detail.riskScore != null ? ' (score ' + detail.riskScore + ')' : '' }}</div>
+              <div class="col-6 col-xl-3"><span class="form-label d-block">Documento</span>{{ documentLabel(detail.documentOutcome, detail.documentType) }}</div>
+            </div>
+
+            <div class="row g-3 review-images">
+              <figure class="col-12 col-md-4">
+                <figcaption class="form-label">Face capturada</figcaption>
+                <img *ngIf="imageSource(detail.face) as src" [src]="src" alt="Face capturada na prova de vida" />
+                <p class="text-muted small" *ngIf="!detail.face">Imagem não disponível.</p>
+              </figure>
+              <figure class="col-12 col-md-4">
+                <figcaption class="form-label">Documento · frente</figcaption>
+                <img *ngIf="imageSource(detail.documentFront) as src" [src]="src" alt="Frente do documento" />
+                <p class="text-muted small" *ngIf="!detail.documentFront">Não enviado.</p>
+              </figure>
+              <figure class="col-12 col-md-4">
+                <figcaption class="form-label">Documento · verso</figcaption>
+                <img *ngIf="imageSource(detail.documentBack) as src" [src]="src" alt="Verso do documento" />
+                <p class="text-muted small" *ngIf="!detail.documentBack">Não enviado.</p>
+              </figure>
+            </div>
+
+            <section class="form-section" *ngIf="detail.rounds.length > 1">
+              <div class="section-title"><h3>Histórico</h3></div>
+              <ul class="small mb-0">
+                <li *ngFor="let round of detail.rounds">
+                  Rodada {{ round.round }} ({{ round.startedAt | date: 'dd/MM/yyyy HH:mm' }}{{ round.reopenReason ? ', reaberta: ' + round.reopenReason : '' }}):
+                  {{ verdictLabel(round.verdict) }}{{ round.action ? ', ' + actionLabel(round.action) : '' }}{{ round.analystName ? ' por ' + round.analystName : '' }}{{ round.justification ? ' · ' + round.justification : '' }}
+                </li>
+              </ul>
+            </section>
+
+            <form class="form-section" (ngSubmit)="decide()" *ngIf="detail.reviewStatus === 'PENDING'">
+              <div class="section-title"><h3>Veredito</h3></div>
+
+              <div class="d-flex flex-wrap gap-3 mb-3">
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" id="verdictApproved" name="verdict" value="APPROVED" [(ngModel)]="verdict" />
+                  <label class="form-check-label" for="verdictApproved">Aprovar</label>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" id="verdictRejected" name="verdict" value="REJECTED" [(ngModel)]="verdict" />
+                  <label class="form-check-label" for="verdictRejected">Reprovar</label>
+                </div>
+              </div>
+
+              <div class="credential-card" *ngIf="verdict === 'APPROVED' && detail.actionRequired">
+                <p class="mb-2">O sistema de origem pediu que a Mesa escolha o que acontece na aprovação:</p>
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" id="actionRelease" name="action" value="RELEASE" [(ngModel)]="action" />
+                  <label class="form-check-label" for="actionRelease">Liberar a assinatura (o signatário assina pelo link)</label>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" id="actionAutoSign" name="action" value="AUTO_SIGN" [(ngModel)]="action" />
+                  <label class="form-check-label" for="actionAutoSign">Assinar pelo signatário (assinatura eletrônica automática)</label>
+                </div>
+              </div>
+
+              <label class="form-label" for="justification">Justificativa {{ verdict === 'REJECTED' ? '(obrigatória)' : '(opcional)' }}</label>
+              <textarea id="justification" class="form-control" name="justification" rows="3" maxlength="1000" [(ngModel)]="justification"></textarea>
+
+              <div class="editor-actions d-flex flex-column flex-sm-row gap-2 mt-3">
+                <button type="submit" class="btn btn-primary" [disabled]="!canDecide">Registrar veredito</button>
+                <button type="button" class="btn btn-outline-secondary" (click)="close()">Fechar</button>
+              </div>
+            </form>
           </div>
-
-          <section class="form-section" *ngIf="detail.rounds.length > 1">
-            <div class="section-title"><h3>Histórico</h3></div>
-            <ul class="small mb-0">
-              <li *ngFor="let round of detail.rounds">
-                Rodada {{ round.round }} ({{ round.startedAt | date: 'dd/MM/yyyy HH:mm' }}{{ round.reopenReason ? ', reaberta: ' + round.reopenReason : '' }}):
-                {{ verdictLabel(round.verdict) }}{{ round.action ? ', ' + actionLabel(round.action) : '' }}{{ round.analystName ? ' por ' + round.analystName : '' }}{{ round.justification ? ' · ' + round.justification : '' }}
-              </li>
-            </ul>
-          </section>
-
-          <form class="form-section" (ngSubmit)="decide()" *ngIf="detail.reviewStatus === 'PENDING'">
-            <div class="section-title"><h3>Veredito</h3></div>
-
-            <div class="d-flex flex-wrap gap-3 mb-3">
-              <div class="form-check">
-                <input class="form-check-input" type="radio" id="verdictApproved" name="verdict" value="APPROVED" [(ngModel)]="verdict" />
-                <label class="form-check-label" for="verdictApproved">Aprovar</label>
-              </div>
-              <div class="form-check">
-                <input class="form-check-input" type="radio" id="verdictRejected" name="verdict" value="REJECTED" [(ngModel)]="verdict" />
-                <label class="form-check-label" for="verdictRejected">Reprovar</label>
-              </div>
-            </div>
-
-            <div class="credential-card" *ngIf="verdict === 'APPROVED' && detail.actionRequired">
-              <p class="mb-2">O sistema de origem pediu que a Mesa escolha o que acontece na aprovação:</p>
-              <div class="form-check">
-                <input class="form-check-input" type="radio" id="actionRelease" name="action" value="RELEASE" [(ngModel)]="action" />
-                <label class="form-check-label" for="actionRelease">Liberar a assinatura (o signatário assina pelo link)</label>
-              </div>
-              <div class="form-check">
-                <input class="form-check-input" type="radio" id="actionAutoSign" name="action" value="AUTO_SIGN" [(ngModel)]="action" />
-                <label class="form-check-label" for="actionAutoSign">Assinar pelo signatário (assinatura eletrônica automática)</label>
-              </div>
-            </div>
-
-            <label class="form-label" for="justification">Justificativa {{ verdict === 'REJECTED' ? '(obrigatória)' : '(opcional)' }}</label>
-            <textarea id="justification" class="form-control" name="justification" rows="3" maxlength="1000" [(ngModel)]="justification"></textarea>
-
-            <div class="editor-actions d-flex flex-column flex-sm-row gap-2 mt-3">
-              <button type="submit" class="btn btn-primary" [disabled]="!canDecide">Registrar veredito</button>
-              <button type="button" class="btn btn-outline-secondary" (click)="close()">Fechar</button>
-            </div>
-          </form>
-        </div>
       </section>
+
+      <aside class="review-stats" *ngIf="indicators">
+        <div class="tenant-sidebar">
+          <strong>Últimos 30 dias</strong>
+          <div class="table-responsive">
+            <table class="table table-sm mb-0 review-table">
+              <thead>
+                <tr><th>Tenant</th><th title="Pendentes">Pend.</th><th title="Aprovadas">Aprov.</th><th title="Reprovadas">Reprov.</th><th title="Tempo médio até o veredito, em minutos">Min.</th></tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let row of indicators.tenants">
+                  <td>{{ row.tenantName }}</td>
+                  <td>{{ row.pending }}</td>
+                  <td>{{ row.approved }}</td>
+                  <td>{{ row.rejected }}</td>
+                  <td>{{ row.averageDecisionMinutes ?? '-' }}</td>
+                </tr>
+                <tr *ngIf="!indicators.tenants.length"><td colspan="5" class="text-muted">Sem movimento no período.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="table-responsive" *ngIf="indicators.analysts.length">
+            <table class="table table-sm mb-0 review-table">
+              <thead>
+                <tr><th>Analista</th><th title="Aprovadas">Aprov.</th><th title="Reprovadas">Reprov.</th><th title="Tempo médio até o veredito, em minutos">Min.</th></tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let row of indicators.analysts">
+                  <td>{{ row.analystName }}</td>
+                  <td>{{ row.approved }}</td>
+                  <td>{{ row.rejected }}</td>
+                  <td>{{ row.averageDecisionMinutes ?? '-' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </aside>
     </section>
     <footer class="admin-release-footer">AWFace v{{ awfaceVersion }}</footer>
   </div>

@@ -42,10 +42,24 @@ public sealed class VerificationDeskService
         _logger = logger;
     }
 
-    public async Task<IReadOnlyList<ReviewQueueItemResponse>> ListPendingAsync(
-        ReviewScope scope, Guid? tenantId, DateTimeOffset? since, int? limit, CancellationToken cancellationToken)
+    /// <summary>
+    /// Fila da Mesa no escopo do usuário. <paramref name="cpf"/> (opcional, 11 dígitos, com ou sem máscara) filtra pelo
+    /// titular; CPF incompleto devolve <c>null</c> (400 no endpoint).
+    /// </summary>
+    public async Task<IReadOnlyList<ReviewQueueItemResponse>?> ListPendingAsync(
+        ReviewScope scope, Guid? tenantId, DateTimeOffset? since, int? limit, CancellationToken cancellationToken, string? cpf = null)
     {
-        var items = await _repository.ListPendingReviewsAsync(scope, tenantId, since, limit ?? 100, cancellationToken);
+        string? digits = null;
+        if (!string.IsNullOrWhiteSpace(cpf))
+        {
+            digits = JourneyValidator.DigitsOnly(cpf);
+            if (digits.Length != 11)
+            {
+                return null;
+            }
+        }
+
+        var items = await _repository.ListPendingReviewsAsync(scope, tenantId, since, limit ?? 100, cancellationToken, digits);
         return items.Select(ReviewQueueItemResponse.From).ToList();
     }
 

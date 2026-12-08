@@ -24,12 +24,14 @@ public sealed record ReviewQueueItemResponse(
     RiskLevel? RiskLevel,
     int? RiskScore,
     bool DocumentCaptured,
-    bool ActionRequired
+    bool ActionRequired,
+    string? FullName,
+    string? Cpf
 )
 {
     public static ReviewQueueItemResponse From(ReviewQueueItem item) => new(
         item.JourneyId, item.TenantId, item.TenantName, item.ExternalClientId, item.Round, item.StartedAt,
-        item.RiskLevel, item.RiskScore, item.DocumentCaptured, item.ActionRequired);
+        item.RiskLevel, item.RiskScore, item.DocumentCaptured, item.ActionRequired, item.FullName, item.Cpf);
 }
 
 public sealed record ReviewImageResponse(string ContentType, string ImageBase64);

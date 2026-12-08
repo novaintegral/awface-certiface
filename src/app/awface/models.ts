@@ -175,6 +175,10 @@ export interface AwfaceReviewQueueItem {
   riskScore?: number;
   documentCaptured: boolean;
   actionRequired: boolean;
+  /** Nome do titular, para leitura do analista. */
+  fullName?: string;
+  /** CPF do titular, formatado (123.456.789-01). */
+  cpf?: string;
 }
 
 export interface AwfaceReviewImage {

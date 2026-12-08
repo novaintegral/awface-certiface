@@ -82,13 +82,15 @@ public sealed partial class AwfaceRepository
         Guid? tenantId,
         DateTimeOffset? since,
         int limit,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? cpf = null)
     {
         await using var connection = await _db.OpenConnectionAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
             select r.journey_id, r.tenant_id, t.name, j.external_client_id, r.round, r.started_at,
-                   j.risk_level, j.risk_score, coalesce(j.document_outcome = 'CAPTURED', false), j.review_action_required
+                   j.risk_level, j.risk_score, coalesce(j.document_outcome = 'CAPTURED', false), j.review_action_required,
+                   j.full_name_ciphertext, j.cpf_ciphertext
             from awface_journey_review r
             join awface_liveness_journey j on j.id = r.journey_id and j.review_round = r.round
             join awface_tenant t on t.id = r.tenant_id
@@ -97,6 +99,7 @@ public sealed partial class AwfaceRepository
               and (@all_tenants or r.tenant_id = any(@tenant_ids))
               and (@tenant_id is null or r.tenant_id = @tenant_id)
               and (@since is null or r.started_at >= @since)
+              and (@cpf_hash is null or j.cpf_hash = @cpf_hash)
             order by r.started_at
             limit @limit
             """;
@@ -104,6 +107,8 @@ public sealed partial class AwfaceRepository
         command.Parameters.Add(new NpgsqlParameter("tenant_id", NpgsqlDbType.Uuid) { Value = (object?)tenantId ?? DBNull.Value });
         command.Parameters.Add(new NpgsqlParameter("since", NpgsqlDbType.TimestampTz) { Value = (object?)since ?? DBNull.Value });
         command.Parameters.AddWithValue("limit", Math.Clamp(limit, 1, 500));
+        // Busca por CPF pelo hash (o CPF fica cifrado no banco): só CPF completo, sem busca parcial.
+        command.Parameters.Add(new NpgsqlParameter("cpf_hash", NpgsqlDbType.Text) { Value = cpf is null ? DBNull.Value : _protector.Hash(cpf) });
 
         var items = new List<ReviewQueueItem>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -119,10 +124,19 @@ public sealed partial class AwfaceRepository
                 reader.IsDBNull(6) ? null : Enum.Parse<RiskLevel>(reader.GetString(6)),
                 reader.IsDBNull(7) ? null : reader.GetInt32(7),
                 reader.GetBoolean(8),
-                reader.GetBoolean(9)));
+                reader.GetBoolean(9),
+                reader.IsDBNull(10) ? null : _protector.Unprotect(reader.GetString(10)),
+                reader.IsDBNull(11) ? null : FormatCpf(_protector.Unprotect(reader.GetString(11)))));
         }
 
         return items;
+    }
+
+    /// <summary>CPF completo formatado para a fila (123.456.789-01).</summary>
+    private static string? FormatCpf(string? cpf)
+    {
+        var digits = new string((cpf ?? string.Empty).Where(char.IsDigit).ToArray());
+        return digits.Length == 11 ? $"{digits[..3]}.{digits.Substring(3, 3)}.{digits.Substring(6, 3)}-{digits[9..]}" : cpf;
     }
 
     /// <summary>Rodadas de revisão da jornada, da primeira à atual.</summary>
