@@ -426,7 +426,7 @@ nunca saem da API.
 
 A entrega ao Tenant nasce do retorno do SDK FaceTec:
 
-- `codID = 200`: o AWFace consulta `/facecaptcha/service/captcha/document/result`, persiste o resultado enriquecido, armazena a face frontal quando disponível e enfileira o `UrlCallback` do Tenant. Quando o documento é pedido (1.2.0: `riskLevel = MEDIUM` ou jornada `LIVENESS_FACE_BUREAU_DOCUMENT`) o callback fica retido e a jornada vai para `AWAITING_DOCUMENT` até o envio do documento, a recusa ou o vencimento do prazo (verificado a cada 30 s).
+- `codID = 200`: o AWFace consulta `/facecaptcha/service/captcha/document/result`, persiste o resultado enriquecido, armazena a face frontal quando disponível e enfileira o `UrlCallback` do Tenant. Quando o documento é pedido (`riskLevel = MEDIUM` com a Mesa de Verificação habilitada no Tenant — desde 1.3.3; sem Mesa, o médio risco não pede o documento — ou jornada `LIVENESS_FACE_BUREAU_DOCUMENT`) o callback fica retido e a jornada vai para `AWAITING_DOCUMENT` até o envio do documento, a recusa ou o vencimento do prazo (verificado a cada 30 s).
 - `codID = 300.1`: o AWFace registra o retorno do SDK, enfileira o `UrlCallback` e mantém a jornada apta para nova tentativa.
 - `codID = 300.2`: o AWFace registra o retorno do SDK, enfileira o `UrlCallback` e finaliza a jornada como falha/bloqueio.
 - Outros `codID`: registrados em `awface_liveness_attempt_history` (`SDK_UNKNOWN_CODID`), sem finalizar a jornada nem notificar o Tenant.

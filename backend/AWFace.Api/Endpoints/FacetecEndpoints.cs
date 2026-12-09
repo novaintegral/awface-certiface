@@ -401,12 +401,14 @@ public static class FacetecEndpoints
     }
 
     /// <summary>
-    /// Documento exigido (SDD RN02): médio risco pela variante da jornada, ou jornada do tipo
+    /// Documento exigido (SDD RN02): médio risco com a Mesa de Verificação habilitada no Tenant (o documento é evidência
+    /// para o analista; sem Mesa, o Host trata o médio risco sem pedir o documento), ou jornada do tipo
     /// LIVENESS_FACE_BUREAU_DOCUMENT (que sempre pede o documento). Baixo e alto risco não pedem.
     /// </summary>
     internal static bool RequiresDocument(JourneySession journey, RiskOutcome outcome)
         => outcome.LivenessResult == LivenessResult.PASSED
-           && (outcome.RiskLevel == RiskLevel.MEDIUM || journey.JourneyType == JourneyType.LIVENESS_FACE_BUREAU_DOCUMENT);
+           && ((outcome.RiskLevel == RiskLevel.MEDIUM && journey.Tenant.ReviewEnabled)
+               || journey.JourneyType == JourneyType.LIVENESS_FACE_BUREAU_DOCUMENT);
 
     /// <summary>Calcula e grava o resultado padronizado (1.2.0). Falha na gravação não impede o webhook.</summary>
     private static async Task<RiskOutcome> RegisterRiskOutcomeAsync(
