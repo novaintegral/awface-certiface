@@ -7,6 +7,8 @@ e o projeto utiliza [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+## [1.4.0] - 2026-12-08
+
 ### Adicionado
 
 - Documento com câmera guiada: moldura no formato do cartão, análise ao vivo de foco, luz, reflexo, enquadramento e

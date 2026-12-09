@@ -1,7 +1,7 @@
 # Build na plataforma do builder: o resultado (HTML/JS) é independente de arquitetura.
 FROM --platform=$BUILDPLATFORM node:20-alpine AS build
 
-ARG AWFACE_VERSION=1.3.3
+ARG AWFACE_VERSION=1.4.0
 ARG AWFACE_BUILD_COMMIT=unknown
 ARG AWFACE_BUILD_DATE=unknown
 
@@ -16,7 +16,7 @@ RUN npm run build
 
 FROM nginx:1.27-alpine
 
-ARG AWFACE_VERSION=1.3.3
+ARG AWFACE_VERSION=1.4.0
 ARG AWFACE_BUILD_COMMIT=unknown
 ARG AWFACE_BUILD_DATE=unknown
 

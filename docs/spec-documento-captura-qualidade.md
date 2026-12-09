@@ -1,6 +1,6 @@
 # AWFace — Captura do documento: enquadramento, qualidade e envio em PDF
 
-Status: fases 1 e 2 implementadas em 08/12/2026 (sem commit; falta teste em aparelho real) · Projeto: AWFace (`develop`) · Versão alvo: 1.4.0
+Status: fases 1 e 2 implementadas na 1.4.0 (08/12/2026; falta teste em aparelho real) · Projeto: AWFace (`develop`) · Versão alvo: 1.4.0
 
 ## Contexto
 
