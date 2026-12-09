@@ -7,6 +7,14 @@ e o projeto utiliza [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+## [1.3.3] - 2026-12-08
+
+### Alterado
+
+- Jornada: o médio risco só pede a foto do documento quando a Mesa de Verificação está habilitada no Tenant. Sem a
+  Mesa, o webhook sai na hora com `riskLevel = MEDIUM` e o Host trata a nova tentativa. Jornadas
+  `LIVENESS_FACE_BUREAU_DOCUMENT` continuam pedindo o documento sempre.
+
 ## [1.3.2] - 2026-12-08
 
 ### Alterado
