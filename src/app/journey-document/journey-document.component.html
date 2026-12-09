@@ -4,8 +4,10 @@
 
     <ng-container *ngIf="step !== 'closed'">
       <p class="eyebrow">Prova de vida concluída</p>
-      <h1>Agora, fotografe seu documento</h1>
-      <p class="lead">Use o RG ou a CNH física. Fotografe a frente e o verso, sobre uma superfície lisa e bem iluminada.</p>
+      <h1>{{ method === 'CAMERA' ? 'Agora, fotografe seu documento' : 'Agora, envie seu documento' }}</h1>
+      <p class="lead" *ngIf="method === 'CAMERA'">Use o RG ou a CNH física. Fotografe a frente e o verso, sobre uma superfície lisa e bem iluminada.</p>
+      <p class="lead" *ngIf="method === 'PDF'">Envie o RG ou a CNH em PDF, com a frente e o verso legíveis.</p>
+      <p class="lead" *ngIf="captureMode === 'CAMERA_OR_PDF' && !method">Use o RG ou a CNH: tire foto da frente e do verso ou envie o documento em PDF.</p>
 
       <p class="countdown" *ngIf="remainingSeconds !== null" [class.low]="lowTime" aria-live="polite">
         Tempo restante: <strong>{{ remainingLabel }}</strong>
@@ -19,7 +21,33 @@
         <button type="button" [class.selected]="documentType === 'CNH'" (click)="selectType('CNH')">CNH</button>
       </fieldset>
 
-      <div class="sides" *ngIf="documentType">
+      <p class="lead" *ngIf="!captureMode">Carregando…</p>
+
+      <fieldset class="type-choice" *ngIf="documentType && canChooseMethod" [disabled]="step === 'sending'">
+        <legend>Como você quer enviar?</legend>
+        <button type="button" [class.selected]="method === 'CAMERA'" (click)="selectMethod('CAMERA')">Tirar foto</button>
+        <button type="button" [class.selected]="method === 'PDF'" (click)="selectMethod('PDF')">Arquivo PDF</button>
+      </fieldset>
+
+      <div class="pdf-upload" *ngIf="documentType && method === 'PDF'">
+        <p class="pdf-hint">{{ pdfHint }}</p>
+
+        <ul class="pdf-list" *ngIf="pdfs.length">
+          <li *ngFor="let pdf of pdfs; let index = index">
+            <span class="pdf-badge">{{ pdfLabel(index) }}</span>
+            <span class="pdf-name">{{ pdf.name }}</span>
+            <span class="pdf-size">{{ fileSize(pdf.size) }}</span>
+            <button type="button" class="link-action" [disabled]="step === 'sending'" (click)="removePdf(index)" [attr.aria-label]="'Remover ' + pdf.name">Remover</button>
+          </li>
+        </ul>
+
+        <label class="capture-box pdf-box" *ngIf="canAddPdf" [class.busy]="readingPdf">
+          <input type="file" accept="application/pdf,.pdf" [disabled]="readingPdf" (change)="onPdfSelected($event)" />
+          <span>{{ readingPdf ? 'Lendo o PDF…' : pdfs.length ? 'Adicionar o PDF do verso' : 'Escolher o PDF' }}</span>
+        </label>
+      </div>
+
+      <div class="sides" *ngIf="documentType && method === 'CAMERA'">
         <div class="side" *ngFor="let side of sides">
           <p class="side-label">{{ sideLabel(side) }}</p>
 
@@ -29,15 +57,27 @@
           </div>
 
           <ng-template #capture>
-            <label class="capture-box" [class.busy]="processing[side]">
+            <button type="button" class="capture-box" *ngIf="!cameraUnavailable" [disabled]="step === 'sending'" (click)="openCamera(side)">
+              <span>Tirar foto</span>
+            </button>
+
+            <!-- Sem a câmera guiada (permissão negada ou navegador embutido): câmera do sistema, com a mesma verificação -->
+            <label class="capture-box" *ngIf="cameraUnavailable" [class.busy]="processing[side]">
               <input type="file" accept="image/jpeg,image/png" capture="environment"
                 [disabled]="step === 'sending' || processing[side]"
                 (change)="onFileSelected(side, $event)" />
-              <span>{{ processing[side] ? 'Preparando foto…' : 'Tirar foto' }}</span>
+              <span>{{ processing[side] ? 'Conferindo a foto…' : 'Tirar foto' }}</span>
             </label>
           </ng-template>
         </div>
       </div>
+
+      <p class="camera-note" *ngIf="method === 'CAMERA' && documentType && cameraUnavailable">
+        {{ cameraUnavailableReason }} Use a câmera do celular: enquadre só o documento, com boa luz e sem reflexo.
+      </p>
+      <p class="camera-note" *ngIf="method === 'CAMERA' && documentType && !cameraUnavailable">
+        A câmera abre com uma moldura: encaixe o documento e segure firme. A foto é tirada sozinha quando estiver nítida.
+      </p>
 
       <p class="error" *ngIf="errorMessage" role="alert">{{ errorMessage }}</p>
 
@@ -58,6 +98,14 @@
         <button type="button" class="secondary-action" (click)="confirmDecline()">Continuar sem o documento</button>
       </div>
     </div>
+
+    <app-document-camera
+      *ngIf="cameraSide"
+      [title]="sideLabel(cameraSide)"
+      (captured)="onCameraCaptured($event)"
+      (cancelled)="onCameraCancelled()"
+      (unavailable)="onCameraUnavailable($event)"
+    ></app-document-camera>
 
     <div class="closed" *ngIf="step === 'closed'">
       <div class="closed-icon" aria-hidden="true">!</div>

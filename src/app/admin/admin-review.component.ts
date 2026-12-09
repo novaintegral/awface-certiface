@@ -4,6 +4,7 @@ import { AwfaceService } from '../awface/awface.service';
 import {
   AwfaceAdminRole,
   AwfaceReviewAction,
+  AwfaceDocumentQuality,
   AwfaceReviewDetail,
   AwfaceReviewImage,
   AwfaceReviewIndicators,
@@ -205,6 +206,12 @@ export class AdminReviewComponent implements OnInit, OnDestroy {
 
   riskLabel(level?: string): string {
     return level === 'LOW' ? 'Baixo' : level === 'MEDIUM' ? 'Médio' : level === 'HIGH' ? 'Alto' : '-';
+  }
+
+  /** 1.4.0: resumo das medidas da foto conferidas no envio (resolução, nitidez, luz e reflexo). */
+  qualityLabel(quality: AwfaceDocumentQuality): string {
+    const glare = quality.glare > 0 ? ` · reflexo ${(quality.glare * 100).toFixed(1)}%` : ' · sem reflexo';
+    return `${quality.width}×${quality.height} px · nitidez ${Math.round(quality.sharpness)} · luz ${Math.round(quality.brightness)}${glare}`;
   }
 
   documentLabel(outcome?: string, type?: string): string {

@@ -7,6 +7,17 @@ e o projeto utiliza [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+### Adicionado
+
+- Documento com câmera guiada: moldura no formato do cartão, análise ao vivo de foco, luz, reflexo, enquadramento e
+  estabilidade, captura automática e recorte na moldura. Sem câmera, a foto do sistema passa pela mesma verificação.
+- Verificação da foto no servidor (`422 DOCUMENT_QUALITY`); limites em `Awface:DocumentQuality`. Métricas gravadas na
+  jornada e mostradas na Mesa.
+- Modo de envio do documento por Tenant (`CAMERA`, `PDF`, `CAMERA_OR_PDF`) e `POST /document/pdf`: 1 página com frente
+  e verso, 1 arquivo de 2 páginas ou 2 arquivos de 1 página (até 5 MB, sem senha); cada página vira JPEG para a Mesa
+  e o Host. Webhook e `document-image` informam `documentSource` e `documentLayout`.
+- Migração `202612080001_document_pdf` (aplicada na subida da API). Dependências: Docnet.Core (PDFium) e SkiaSharp.
+
 ## [1.3.3] - 2026-12-08
 
 ### Alterado

@@ -304,6 +304,17 @@
               </div>
             </div>
 
+            <div class="credential-card">
+              <label class="form-label" for="documentCaptureMode">Envio do documento pelo titular</label>
+              <select id="documentCaptureMode" class="form-select" name="documentCaptureMode" [(ngModel)]="selectedTenant.documentCaptureMode">
+                <option *ngFor="let mode of documentCaptureModes" [value]="mode">{{ documentCaptureModeLabels[mode] }}</option>
+              </select>
+              <div class="form-text">
+                Vale quando a jornada pede o documento (risco médio com a Mesa ou jornada com documento). No PDF, o titular envia
+                1 página com frente e verso, 1 arquivo com 2 páginas ou 2 arquivos de 1 página (até 5 MB cada).
+              </div>
+            </div>
+
             <p class="text-muted" *ngIf="!selectedTenant.id">Salve o tenant antes de configurar as variantes de risco.</p>
 
             <ng-container *ngIf="selectedTenant.id">

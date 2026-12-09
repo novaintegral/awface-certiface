@@ -189,6 +189,11 @@ X-AWFace-Integration-Token: awf_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 `side`: `FRONT` (padrão) ou `BACK`. A resposta segue o formato de `face-image`, com `assetType`
 `DOCUMENT_FRONT` ou `DOCUMENT_BACK` e `documentType` (`RG` ou `CNH`).
 
+Desde 1.4.0 a resposta traz também `documentSource` (`CAMERA` ou `PDF`) e `documentLayout`
+(`FRONT_BACK` ou `SINGLE_PAGE`). Documento enviado em PDF é devolvido como imagem JPEG de cada página;
+em `SINGLE_PAGE` (frente e verso na mesma página) só existe `side=FRONT` e `side=BACK` responde `404` com
+`code = DOCUMENT_SINGLE_PAGE`.
+
 Erros comuns: `400` (`side` inválido), `401`, `403`, `404` (documento não enviado).
 
 ## 4. UrlCallback do Tenant
@@ -284,6 +289,8 @@ Resultado padronizado (1.2.0), igual para qualquer provedor:
 - `documentOutcome` e `documentType` (só quando o documento foi pedido):
   `CAPTURED`, `DECLINED` (o usuário informou que não está com o documento) ou `TIMEOUT`
   (prazo do Tenant vencido, padrão 15 min); `documentType` é `RG` ou `CNH` quando capturado.
+- `documentSource` e `documentLayout` (1.4.0, só quando capturado): `CAMERA` ou `PDF`; `FRONT_BACK` ou
+  `SINGLE_PAGE` (frente e verso na mesma página do PDF, sem verso separado em `document-image`).
 
 O documento é pedido quando a prova de vida é aprovada com `riskLevel = MEDIUM` (pela `riskVariant` da jornada)
 ou quando a jornada é `LIVENESS_FACE_BUREAU_DOCUMENT`. Nesses casos o webhook fica retido
@@ -410,7 +417,14 @@ usuário no consumo do `launchToken` (ou na criação da jornada assistida):
 - `POST /api/awface/journeys/{journeyId}/consent`
 - `POST /api/awface/journeys/{journeyId}/appkey`
 - `GET /api/awface/journeys/{journeyId}/completion` (1.2.0: `status = AWAITING_DOCUMENT` com `documentDeadlineAt`)
-- `POST /api/awface/journeys/{journeyId}/document` (1.2.0: `{ "documentType": "RG|CNH", "front": "<base64>", "back": "<base64>" }`, até 6 MB por foto)
+- `POST /api/awface/journeys/{journeyId}/document` (1.2.0: `{ "documentType": "RG|CNH", "front": "<base64>", "back": "<base64>" }`, até 6 MB por foto).
+  1.4.0: a tela fotografa com câmera guiada (moldura, foco, luz, reflexo); o servidor refaz a verificação e recusa a foto
+  ilegível com `422` `{ "code": "DOCUMENT_QUALITY", "side": "front|back", "reasons": [...], "message": "..." }`
+  (`LOW_RESOLUTION`, `DARK`, `OVEREXPOSED`, `GLARE`, `LOW_CONTRAST`, `BLURRY`). Limites em `Awface:DocumentQuality`.
+- `POST /api/awface/journeys/{journeyId}/document/pdf` (1.4.0: `{ "documentType": "RG|CNH", "files": ["<base64>", "<base64>"] }`;
+  1 arquivo de 1 página com frente e verso, 1 arquivo de 2 páginas ou 2 arquivos de 1 página, até 5 MB cada e sem senha).
+  O modo do Tenant (`documentCaptureMode`: `CAMERA`, `PDF` ou `CAMERA_OR_PDF`) define o que é aceito; fora dele, `409`
+  com `code = DOCUMENT_MODE_NOT_ALLOWED`. O `completion` em `AWAITING_DOCUMENT` informa `documentCaptureMode`.
 - `POST /api/awface/journeys/{journeyId}/document/decline` (1.2.0)
 - `POST /api/awface/facetec/v9/3d/initialize`
 - `POST /api/awface/facetec/v9/3d/session-token`

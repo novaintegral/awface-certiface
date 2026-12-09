@@ -97,7 +97,12 @@ public sealed class VerificationDeskService
             await ReadImageAsync(journey.Id, "FRONTAL", cancellationToken),
             await ReadImageAsync(journey.Id, DocumentCaptureService.FrontAssetType, cancellationToken),
             await ReadImageAsync(journey.Id, DocumentCaptureService.BackAssetType, cancellationToken),
-            await _repository.ListReviewRoundsAsync(journey.Id, cancellationToken));
+            await _repository.ListReviewRoundsAsync(journey.Id, cancellationToken),
+            journey.DocumentSource,
+            journey.DocumentLayout,
+            await _repository.GetDocumentQualityAsync(journey.Id, cancellationToken) is { } quality
+                ? System.Text.Json.JsonDocument.Parse(quality).RootElement.Clone()
+                : null);
 
         return DeskResult<ReviewDetailResponse>.Ok(detail);
     }

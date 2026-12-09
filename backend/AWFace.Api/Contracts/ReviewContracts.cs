@@ -59,7 +59,10 @@ public sealed record ReviewDetailResponse(
     ReviewImageResponse? Face,
     ReviewImageResponse? DocumentFront,
     ReviewImageResponse? DocumentBack,
-    IReadOnlyList<JourneyReviewRound> Rounds
+    IReadOnlyList<JourneyReviewRound> Rounds,
+    DocumentSource? DocumentSource = null,
+    DocumentLayout? DocumentLayout = null,
+    System.Text.Json.JsonElement? DocumentQuality = null
 );
 
 public sealed record ReviewVerdictResponse(

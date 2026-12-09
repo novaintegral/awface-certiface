@@ -43,7 +43,9 @@ public sealed partial class AwfaceRepository
         Guid journeyId,
         DocumentOutcome outcome,
         DocumentType? documentType,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DocumentSource? source = null,
+        DocumentLayout? layout = null)
     {
         await using var connection = await _db.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -57,6 +59,8 @@ public sealed partial class AwfaceRepository
                 set status = cast('COMPLETED' as journey_status),
                     document_outcome = @outcome,
                     document_type = @document_type,
+                    document_source = @document_source,
+                    document_layout = @document_layout,
                     document_completed_at = now(),
                     updated_at = now()
                 where id = @id
@@ -67,6 +71,8 @@ public sealed partial class AwfaceRepository
             command.Parameters.AddWithValue("id", journeyId);
             command.Parameters.AddWithValue("outcome", outcome.ToString());
             command.Parameters.AddWithValue("document_type", (object?)documentType?.ToString() ?? DBNull.Value);
+            command.Parameters.AddWithValue("document_source", (object?)source?.ToString() ?? DBNull.Value);
+            command.Parameters.AddWithValue("document_layout", (object?)layout?.ToString() ?? DBNull.Value);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken))
             {
@@ -85,6 +91,9 @@ public sealed partial class AwfaceRepository
             payload["documentCaptured"] = outcome == DocumentOutcome.CAPTURED;
             payload["documentOutcome"] = outcome.ToString();
             payload["documentType"] = documentType?.ToString();
+            // 1.4.0: CAMERA ou PDF; SINGLE_PAGE quando as duas faces vieram na mesma página (não há verso separado)
+            payload["documentSource"] = source?.ToString();
+            payload["documentLayout"] = layout?.ToString();
             // 1.3.0: risco médio com a Mesa habilitada no Tenant entra em revisão; o host aguarda journey.review_completed.
             payload["review"] = await StartReviewIfEligibleAsync(connection, transaction, journeyId, cancellationToken);
 
@@ -106,6 +115,27 @@ public sealed partial class AwfaceRepository
 
         await transaction.CommitAsync(cancellationToken);
         return true;
+    }
+
+    /// <summary>1.4.0: medidas de qualidade das fotos do documento (frente e verso), para a Mesa.</summary>
+    public async Task SetDocumentQualityAsync(Guid journeyId, JsonObject quality, CancellationToken cancellationToken)
+    {
+        await using var connection = await _db.OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "update awface_liveness_journey set document_quality = cast(@quality as jsonb) where id = @id";
+        command.Parameters.AddWithValue("id", journeyId);
+        command.Parameters.AddWithValue("quality", NpgsqlDbType.Jsonb, quality.ToJsonString());
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>1.4.0: medidas de qualidade gravadas no envio pela câmera (nulo para PDF ou jornadas anteriores).</summary>
+    public async Task<string?> GetDocumentQualityAsync(Guid journeyId, CancellationToken cancellationToken)
+    {
+        await using var connection = await _db.OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "select document_quality::text from awface_liveness_journey where id = @id";
+        command.Parameters.AddWithValue("id", journeyId);
+        return await command.ExecuteScalarAsync(cancellationToken) as string;
     }
 
     /// <summary>Jornadas com prazo de documento vencido e etapa ainda aberta.</summary>

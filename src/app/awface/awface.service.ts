@@ -14,6 +14,7 @@ import {
   AwfaceReviewVerdictRequest,
   AwfaceConsentDecision,
   AwfaceCompletionResult,
+  AwfaceDocumentPdfUploadRequest,
   AwfaceDocumentUploadRequest,
   AwfaceJourneyLaunchResolveResponse,
   AwfaceLivenessEngine,
@@ -320,6 +321,11 @@ export class AwfaceService {
   /** 1.2.0: envia frente e verso do documento (RG ou CNH). */
   uploadDocument(sessionId: string, request: AwfaceDocumentUploadRequest): Observable<unknown> {
     return this.http.post(`${this.apiBaseUrl}/api/awface/journeys/${sessionId}/document`, request);
+  }
+
+  /** 1.4.0: envia o documento em PDF (1 ou 2 arquivos). */
+  uploadDocumentPdf(sessionId: string, request: AwfaceDocumentPdfUploadRequest): Observable<unknown> {
+    return this.http.post(`${this.apiBaseUrl}/api/awface/journeys/${sessionId}/document/pdf`, request);
   }
 
   /** 1.2.0: o usuário informa que não está com o documento; a etapa é encerrada como DECLINED. */

@@ -2,10 +2,21 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { AwfaceService } from '../awface/awface.service';
-import { AwfaceDocumentType, AwfaceJourneySession } from '../awface/models';
+import { AwfaceDocumentCaptureMode, AwfaceDocumentSource, AwfaceDocumentType, AwfaceJourneySession } from '../awface/models';
+import { QUALITY_MESSAGES, QualityIssue, issuesOf, measureCanvas } from './document-quality';
 
 type DocumentSide = 'front' | 'back';
 type DocumentStep = 'capture' | 'confirmDecline' | 'sending' | 'closed';
+
+/** 1.4.0: PDF escolhido pelo titular (até 2). */
+interface SelectedPdf {
+  name: string;
+  size: number;
+  dataUrl: string;
+}
+
+const MAX_PDF_FILES = 2;
+const MAX_PDF_BYTES = 5 * 1024 * 1024;
 
 /** Maior lado da foto enviada; reduz fotos de celular (4000px+) para poucas centenas de KB. */
 const MAX_IMAGE_SIDE = 1600;
@@ -31,6 +42,15 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
   closedTitle = '';
   closedMessage = '';
   remainingSeconds: number | null = null;
+  /** 1.4.0: modo do Tenant (nulo até o servidor responder) e forma escolhida pelo titular. */
+  captureMode: AwfaceDocumentCaptureMode | null = null;
+  method: AwfaceDocumentSource | null = null;
+  pdfs: SelectedPdf[] = [];
+  readingPdf = false;
+  /** 1.4.0: lado sendo fotografado pela câmera guiada; sem câmera, a tela usa o seletor de foto (com a mesma verificação). */
+  cameraSide: DocumentSide | null = null;
+  cameraUnavailable = false;
+  cameraUnavailableReason = '';
 
   private journeyId: string | null = null;
   private deadline: number | null = null;
@@ -55,12 +75,13 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
       next: result => {
         if (result.status === 'AWAITING_DOCUMENT') {
           this.startCountdown(result.documentDeadlineAt);
+          this.applyCaptureMode(result.documentCaptureMode || 'CAMERA');
           return;
         }
 
         this.goToCompletion();
       },
-      error: () => undefined,
+      error: () => this.applyCaptureMode('CAMERA'),
     });
   }
 
@@ -72,10 +93,37 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
   }
 
   get canSend(): boolean {
-    return this.step === 'capture'
-      && Boolean(this.documentType && this.images.front && this.images.back)
+    if (this.step !== 'capture' || !this.documentType) {
+      return false;
+    }
+
+    if (this.method === 'PDF') {
+      return this.pdfs.length > 0 && !this.readingPdf;
+    }
+
+    return this.method === 'CAMERA'
+      && Boolean(this.images.front && this.images.back)
       && !this.processing.front
       && !this.processing.back;
+  }
+
+  get canChooseMethod(): boolean {
+    return this.captureMode === 'CAMERA_OR_PDF';
+  }
+
+  get canAddPdf(): boolean {
+    return this.pdfs.length < MAX_PDF_FILES && !this.readingPdf && this.step === 'capture';
+  }
+
+  /** Orientação do PDF conforme o que já foi escolhido. */
+  get pdfHint(): string {
+    if (this.pdfs.length === 0) {
+      return 'Envie 1 PDF com a frente e o verso (na mesma página ou em 2 páginas), ou 2 PDFs: um com a frente e outro com o verso.';
+    }
+
+    return this.pdfs.length === 1
+      ? 'Se este PDF tiver só a frente, adicione o PDF do verso.'
+      : 'O 1º PDF deve ter a frente e o 2º, o verso — 1 página em cada.';
   }
 
   get remainingLabel(): string {
@@ -105,6 +153,61 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
     this.errorMessage = '';
   }
 
+  selectMethod(method: AwfaceDocumentSource): void {
+    this.method = method;
+    this.errorMessage = '';
+  }
+
+  /** 1.4.0: lê o PDF escolhido (até 2, 5 MB cada); a validação das páginas é feita no servidor. */
+  onPdfSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !this.canAddPdf) {
+      return;
+    }
+
+    if (!/^application\/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) {
+      this.errorMessage = 'Escolha um arquivo PDF.';
+      return;
+    }
+
+    if (file.size > MAX_PDF_BYTES) {
+      this.errorMessage = 'O PDF pode ter no máximo 5 MB.';
+      return;
+    }
+
+    this.errorMessage = '';
+    this.readingPdf = true;
+    const reader = new FileReader();
+    reader.onload = () => {
+      this.readingPdf = false;
+      this.pdfs = [...this.pdfs, { name: file.name, size: file.size, dataUrl: String(reader.result) }];
+    };
+    reader.onerror = () => {
+      this.readingPdf = false;
+      this.errorMessage = 'Não foi possível ler o PDF. Tente novamente.';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  removePdf(index: number): void {
+    this.pdfs = this.pdfs.filter((_, position) => position !== index);
+    this.errorMessage = '';
+  }
+
+  pdfLabel(index: number): string {
+    if (this.pdfs.length === 1) {
+      return 'Documento';
+    }
+
+    return index === 0 ? 'Frente' : 'Verso';
+  }
+
+  fileSize(bytes: number): string {
+    return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
   async onFileSelected(side: DocumentSide, event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -121,7 +224,15 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
     this.errorMessage = '';
     this.processing[side] = true;
     try {
-      this.images[side] = await this.resizeToJpeg(file);
+      const image = await this.resizeToJpeg(file);
+      // Sem a câmera guiada, a foto passa pela mesma verificação de qualidade (exceto o enquadramento)
+      const issues = await this.qualityIssues(image);
+      if (issues.length) {
+        this.errorMessage = `${QUALITY_MESSAGES[issues[0]]} Fotografe novamente.`;
+        return;
+      }
+
+      this.images[side] = image;
     } catch {
       this.errorMessage = 'Não foi possível ler a foto. Tente fotografar novamente.';
     } finally {
@@ -133,19 +244,52 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
     this.images[side] = null;
   }
 
+  /** 1.4.0: abre a câmera guiada para o lado; sem câmera, a tela mostra o seletor de foto. */
+  openCamera(side: DocumentSide): void {
+    this.errorMessage = '';
+    this.cameraSide = side;
+  }
+
+  onCameraCaptured(image: string): void {
+    if (this.cameraSide) {
+      this.images[this.cameraSide] = image;
+    }
+
+    this.cameraSide = null;
+  }
+
+  onCameraCancelled(): void {
+    this.cameraSide = null;
+  }
+
+  onCameraUnavailable(reason: string): void {
+    this.cameraSide = null;
+    this.cameraUnavailable = true;
+    this.cameraUnavailableReason = reason;
+  }
+
   send(): void {
     if (!this.canSend || !this.journeyId || !this.documentType) {
-      this.errorMessage = 'Escolha o tipo de documento e fotografe a frente e o verso.';
+      this.errorMessage = this.method === 'PDF'
+        ? 'Escolha o tipo de documento e o PDF.'
+        : 'Escolha o tipo de documento e fotografe a frente e o verso.';
       return;
     }
 
     this.step = 'sending';
     this.errorMessage = '';
-    this.awfaceService.uploadDocument(this.journeyId, {
-      documentType: this.documentType,
-      front: this.images.front!,
-      back: this.images.back!,
-    }).subscribe({
+    const upload = this.method === 'PDF'
+      ? this.awfaceService.uploadDocumentPdf(this.journeyId, {
+        documentType: this.documentType,
+        files: this.pdfs.map(pdf => pdf.dataUrl),
+      })
+      : this.awfaceService.uploadDocument(this.journeyId, {
+        documentType: this.documentType,
+        front: this.images.front!,
+        back: this.images.back!,
+      });
+
+    upload.subscribe({
       next: () => {
         this.stopCountdown();
         this.awfaceService.saveCompletionResult({
@@ -197,6 +341,14 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
       return;
     }
 
+    if (error.status === 409 && code === 'DOCUMENT_MODE_NOT_ALLOWED') {
+      // O Tenant mudou o modo durante a etapa: segue o modo atual
+      this.step = 'capture';
+      this.applyCaptureMode(error.error?.documentCaptureMode || 'CAMERA');
+      this.errorMessage = error.error?.message || '';
+      return;
+    }
+
     if (error.status === 409) {
       this.goToCompletion();
       return;
@@ -208,12 +360,26 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
       return;
     }
 
+    if (error.status === 422 && code === 'DOCUMENT_QUALITY') {
+      // O servidor refez a verificação e recusou a foto daquele lado: fotografar de novo
+      const side = error.error?.side === 'back' ? 'back' : 'front';
+      this.images[side] = null;
+      this.errorMessage = error.error?.message || 'A foto do documento não ficou legível. Fotografe novamente.';
+      return;
+    }
+
     if (error.status === 413) {
       this.errorMessage = 'As fotos ficaram grandes demais. Fotografe novamente.';
       return;
     }
 
     this.errorMessage = 'Não foi possível enviar agora. Verifique sua conexão e tente novamente.';
+  }
+
+  private applyCaptureMode(mode: AwfaceDocumentCaptureMode): void {
+    this.captureMode = mode;
+    // Com os dois modos, o titular escolhe; com um só, ele já vem definido
+    this.method = mode === 'CAMERA_OR_PDF' ? this.method : mode;
   }
 
   private startCountdown(deadlineIso?: string | null): void {
@@ -260,6 +426,16 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
 
   private goToCompletion(): void {
     this.router.navigateByUrl('/journey-completion');
+  }
+
+  /** Mede a qualidade de uma foto já reduzida (data URL). */
+  private qualityIssues(dataUrl: string): Promise<QualityIssue[]> {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(issuesOf(measureCanvas(image, image.naturalWidth, image.naturalHeight)));
+      image.onerror = () => reject(new Error('Imagem inválida'));
+      image.src = dataUrl;
+    });
   }
 
   /** Reduz a foto e converte para JPEG no navegador, preservando a leitura do documento. */

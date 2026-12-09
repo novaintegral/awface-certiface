@@ -2,7 +2,9 @@ import { Component, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { AwfaceService } from '../awface/awface.service';
 import {
+  AWFACE_DOCUMENT_CAPTURE_MODE_LABELS,
   AWFACE_JOURNEY_LABELS,
+  AwfaceDocumentCaptureMode,
   AwfaceJourneyType,
   AwfaceLivenessCredential,
   AwfaceProviderCatalog,
@@ -20,6 +22,8 @@ import { AWFACE_VERSION } from '../core/release-version';
 })
 export class AdminTenantsComponent implements OnInit {
   readonly awfaceVersion = AWFACE_VERSION;
+  readonly documentCaptureModeLabels = AWFACE_DOCUMENT_CAPTURE_MODE_LABELS;
+  readonly documentCaptureModes = Object.keys(AWFACE_DOCUMENT_CAPTURE_MODE_LABELS) as AwfaceDocumentCaptureMode[];
   private readonly maxLogoSizeBytes = 256 * 1024;
 
   readonly journeyTypes = Object.entries(AWFACE_JOURNEY_LABELS).map(([value, label]) => ({
@@ -344,6 +348,7 @@ export class AdminTenantsComponent implements OnInit {
       credentials: [],
       documentCaptureMinutes: 15,
       reviewEnabled: false,
+      documentCaptureMode: 'CAMERA',
       createdAt: now,
       updatedAt: now,
     };

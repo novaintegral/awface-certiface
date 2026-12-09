@@ -75,6 +75,29 @@ public sealed class FaceAssetStorage
         return new StoredFaceAsset(storageKey, contentType, sha256, bytes.LongLength, EncryptionAlgorithm);
     }
 
+    /// <summary>1.4.0: grava o PDF original do documento (já validado), criptografado, junto das imagens da jornada.</summary>
+    public async Task<StoredFaceAsset> SavePdfAsync(Guid tenantId, Guid journeyId, string prefix, byte[] bytes, CancellationToken cancellationToken)
+    {
+        if (!DocumentPdfConverter.IsPdf(bytes))
+        {
+            throw new InvalidOperationException("O arquivo não possui assinatura PDF válida.");
+        }
+
+        var sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        var storageKey = Path.Combine(
+                tenantId.ToString("N"),
+                journeyId.ToString("N"),
+                $"{prefix}-{sha256[..16]}.pdf.enc"
+            )
+            .Replace('\\', '/');
+
+        var fullPath = GetSafeFullPath(storageKey);
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        await File.WriteAllBytesAsync(fullPath, Encrypt(bytes), cancellationToken);
+
+        return new StoredFaceAsset(storageKey, "application/pdf", sha256, bytes.LongLength, EncryptionAlgorithm);
+    }
+
     public async Task<StoredFaceAssetContent?> ReadAsync(string storageKey, string contentType, CancellationToken cancellationToken)
     {
         var fullPath = GetSafeFullPath(storageKey);

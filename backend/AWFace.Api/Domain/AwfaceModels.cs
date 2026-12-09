@@ -42,6 +42,28 @@ public enum DocumentOutcome
     TIMEOUT
 }
 
+/// <summary>1.4.0: como o Tenant aceita o documento — foto pela câmera, PDF ou os dois.</summary>
+public enum DocumentCaptureMode
+{
+    CAMERA,
+    PDF,
+    CAMERA_OR_PDF
+}
+
+/// <summary>1.4.0: origem do documento enviado.</summary>
+public enum DocumentSource
+{
+    CAMERA,
+    PDF
+}
+
+/// <summary>1.4.0: FRONT_BACK (frente e verso separados) ou SINGLE_PAGE (as duas faces na mesma página do PDF).</summary>
+public enum DocumentLayout
+{
+    FRONT_BACK,
+    SINGLE_PAGE
+}
+
 /// <summary>Tipo de documento aceito na captura (1.2.0).</summary>
 public enum DocumentType
 {
@@ -97,6 +119,9 @@ public sealed record Tenant(
 
     /// <summary>Mesa de Verificação habilitada (1.3.0): o risco médio entra em revisão antes do resultado final.</summary>
     public bool ReviewEnabled { get; init; }
+
+    /// <summary>1.4.0: foto pela câmera, PDF ou os dois.</summary>
+    public DocumentCaptureMode DocumentCaptureMode { get; init; } = DocumentCaptureMode.CAMERA;
 }
 
 public sealed record JourneySubject(
@@ -143,6 +168,12 @@ public sealed record JourneySession(
     public DocumentOutcome? DocumentOutcome { get; init; }
 
     public DocumentType? DocumentType { get; init; }
+
+    /// <summary>1.4.0: origem do documento enviado (câmera ou PDF).</summary>
+    public DocumentSource? DocumentSource { get; init; }
+
+    /// <summary>1.4.0: frente e verso separados ou as duas faces na mesma página.</summary>
+    public DocumentLayout? DocumentLayout { get; init; }
 
     /// <summary>O host pediu que a Mesa escolha a ação (RELEASE ou AUTO_SIGN) ao aprovar (1.3.0).</summary>
     public bool ReviewActionRequired { get; init; }

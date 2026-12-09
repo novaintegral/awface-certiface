@@ -20,6 +20,7 @@ import { JourneyComponent } from './journey/journey.component';
 import { JourneyLaunchComponent } from './journey-launch/journey-launch.component';
 import { JourneyCompletionComponent } from './journey-completion/journey-completion.component';
 import { JourneyDocumentComponent } from './journey-document/journey-document.component';
+import { DocumentCameraComponent } from './journey-document/document-camera.component';
 import { AdminLoginComponent } from './admin/admin-login.component';
 import { AdminTenantsComponent } from './admin/admin-tenants.component';
 import { AdminReviewComponent } from './admin/admin-review.component';
@@ -44,6 +45,7 @@ import { AwfaceAuthInterceptor } from './awface/awface-auth.interceptor';
     JourneyLaunchComponent,
     JourneyCompletionComponent,
     JourneyDocumentComponent,
+    DocumentCameraComponent,
     AdminLoginComponent,
     AdminTenantsComponent,
     AdminReviewComponent,

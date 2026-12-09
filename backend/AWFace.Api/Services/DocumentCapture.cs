@@ -15,6 +15,10 @@ public sealed class DocumentCaptureService
     public const string FrontAssetType = "DOCUMENT_FRONT";
     public const string BackAssetType = "DOCUMENT_BACK";
 
+    /// <summary>1.4.0: PDFs originais (1º e 2º arquivo), guardados para auditoria.</summary>
+    public const string PdfAssetType = "DOCUMENT_PDF_1";
+    public const string SecondPdfAssetType = "DOCUMENT_PDF_2";
+
     private readonly AwfaceRepository _repository;
     private readonly CallbackOutboxSignal _signal;
     private readonly ILogger<DocumentCaptureService> _logger;
@@ -26,9 +30,15 @@ public sealed class DocumentCaptureService
         _logger = logger;
     }
 
-    public async Task<bool> FinalizeAsync(Guid journeyId, DocumentOutcome outcome, DocumentType? documentType, CancellationToken cancellationToken)
+    public async Task<bool> FinalizeAsync(
+        Guid journeyId,
+        DocumentOutcome outcome,
+        DocumentType? documentType,
+        CancellationToken cancellationToken,
+        DocumentSource? source = null,
+        DocumentLayout? layout = null)
     {
-        var finalized = await _repository.FinalizeDocumentStepAsync(journeyId, outcome, documentType, cancellationToken);
+        var finalized = await _repository.FinalizeDocumentStepAsync(journeyId, outcome, documentType, cancellationToken, source, layout);
         if (finalized)
         {
             _signal.Notify();

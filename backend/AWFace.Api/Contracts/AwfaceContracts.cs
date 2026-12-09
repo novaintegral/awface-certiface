@@ -38,7 +38,8 @@ public sealed record TenantUpsertRequest(
     string? CallbackOAuthClientSecret,
     IReadOnlyList<TenantCredentialDto> Credentials,
     int? DocumentCaptureMinutes = null,
-    bool? ReviewEnabled = null
+    bool? ReviewEnabled = null,
+    DocumentCaptureMode? DocumentCaptureMode = null
 );
 
 public sealed record TenantStatusRequest(TenantStatus Status);
@@ -72,7 +73,8 @@ public sealed record TenantAdminResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     int DocumentCaptureMinutes,
-    bool ReviewEnabled
+    bool ReviewEnabled,
+    DocumentCaptureMode DocumentCaptureMode
 )
 {
     public static TenantAdminResponse From(Tenant tenant) => new(
@@ -98,7 +100,8 @@ public sealed record TenantAdminResponse(
         tenant.CreatedAt,
         tenant.UpdatedAt,
         tenant.DocumentCaptureMinutes,
-        tenant.ReviewEnabled
+        tenant.ReviewEnabled,
+        tenant.DocumentCaptureMode
     );
 }
 
@@ -229,6 +232,9 @@ public sealed record JourneySessionResponse(
 
 /// <summary>Fotos do documento enviadas pelo usuário (1.2.0). Imagens JPEG ou PNG em base64, até 6 MB cada (o nginx aceita até 25 MB por requisição).</summary>
 public sealed record DocumentUploadRequest(DocumentType? DocumentType, string? Front, string? Back);
+
+/// <summary>1.4.0: documento em PDF — 1 ou 2 arquivos em base64 (com ou sem prefixo data:).</summary>
+public sealed record DocumentPdfUploadRequest(DocumentType? DocumentType, IReadOnlyList<string>? Files);
 
 public sealed record JourneyLaunchResolveResponse(JourneySessionResponse Session);
 

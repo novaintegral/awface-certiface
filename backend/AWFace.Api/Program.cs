@@ -70,6 +70,8 @@ builder.Services.AddSingleton<FaceAssetStorage>();
 builder.Services.AddSingleton<TenantWebhookClient>();
 builder.Services.AddHostedService<CallbackDispatcher>();
 builder.Services.AddScoped<DocumentCaptureService>();
+builder.Services.AddSingleton<DocumentPdfConverter>();
+builder.Services.AddSingleton<DocumentQualityAnalyzer>();
 builder.Services.AddScoped<VerificationDeskService>();
 builder.Services.AddHostedService<DocumentDeadlineWorker>();
 builder.Services.AddHttpClient<CertifaceClient>();

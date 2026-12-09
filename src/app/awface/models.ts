@@ -40,6 +40,8 @@ export interface AwfaceTenant {
   documentCaptureMinutes?: number;
   /** 1.3.0: Mesa de Verificação habilitada (o risco médio entra em revisão). */
   reviewEnabled?: boolean;
+  /** 1.4.0: como o titular envia o documento (foto pela câmera, PDF ou os dois). Padrão CAMERA. */
+  documentCaptureMode?: AwfaceDocumentCaptureMode;
   createdAt: string;
   updatedAt: string;
 }
@@ -221,6 +223,21 @@ export interface AwfaceReviewDetail {
   documentFront?: AwfaceReviewImage;
   documentBack?: AwfaceReviewImage;
   rounds: AwfaceReviewRound[];
+  /** 1.4.0: CAMERA ou PDF. */
+  documentSource?: AwfaceDocumentSource;
+  /** 1.4.0: SINGLE_PAGE quando frente e verso vieram na mesma página do PDF. */
+  documentLayout?: AwfaceDocumentLayout;
+  /** 1.4.0: medidas da foto (câmera) conferidas no envio. */
+  documentQuality?: { front?: AwfaceDocumentQuality; back?: AwfaceDocumentQuality };
+}
+
+export interface AwfaceDocumentQuality {
+  width: number;
+  height: number;
+  brightness: number;
+  contrast: number;
+  glare: number;
+  sharpness: number;
 }
 
 export interface AwfaceReviewVerdictRequest {
@@ -249,6 +266,26 @@ export interface AwfaceDocumentUploadRequest {
   back: string;
 }
 
+/** 1.4.0: modo de envio do documento por Tenant. */
+export type AwfaceDocumentCaptureMode = 'CAMERA' | 'PDF' | 'CAMERA_OR_PDF';
+export type AwfaceDocumentSource = 'CAMERA' | 'PDF';
+export type AwfaceDocumentLayout = 'FRONT_BACK' | 'SINGLE_PAGE';
+
+export const AWFACE_DOCUMENT_CAPTURE_MODE_LABELS: Record<AwfaceDocumentCaptureMode, string> = {
+  CAMERA: 'Somente foto pela câmera',
+  PDF: 'Somente arquivo PDF',
+  CAMERA_OR_PDF: 'Foto ou PDF (o titular escolhe)',
+};
+
+/**
+ * 1.4.0: documento em PDF — 1 arquivo de 1 página (frente e verso juntos), 1 arquivo de 2 páginas
+ * ou 2 arquivos de 1 página (frente e verso). Arquivos em base64 (data URL).
+ */
+export interface AwfaceDocumentPdfUploadRequest {
+  documentType: AwfaceDocumentType;
+  files: string[];
+}
+
 export interface AwfaceCompletionResult {
   status: AwfaceCompletionStatus;
   message: string;
@@ -256,6 +293,8 @@ export interface AwfaceCompletionResult {
   deliveredAt?: string;
   /** 1.2.0: presente quando status = AWAITING_DOCUMENT. */
   documentDeadlineAt?: string | null;
+  /** 1.4.0: presente quando status = AWAITING_DOCUMENT. */
+  documentCaptureMode?: AwfaceDocumentCaptureMode;
 }
 
 export const AWFACE_JOURNEY_LABELS: Record<AwfaceJourneyType, string> = {

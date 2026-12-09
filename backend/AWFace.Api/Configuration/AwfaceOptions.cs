@@ -14,6 +14,28 @@ public sealed class AwfaceOptions
     public FaceStorageOptions FaceStorage { get; set; } = new();
     public AdminOptions Admin { get; set; } = new();
     public CorsOptions Cors { get; set; } = new();
+    public DocumentQualityOptions DocumentQuality { get; set; } = new();
+}
+
+/// <summary>
+/// 1.4.0 - Limites da verificação da foto do documento no servidor, medidos em tons de cinza com a imagem reduzida a
+/// 320 px de largura (a mesma conta da tela). Mais tolerantes que os da tela, para não recusar o que ela aprovou.
+/// </summary>
+public sealed class DocumentQualityOptions
+{
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Só barra miniaturas: a foto da câmera é o recorte da moldura e o usuário não consegue aumentá-la; a legibilidade
+    /// é cobrada pela nitidez.
+    /// </summary>
+    public int MinLongSide { get; set; } = 480;
+    public int MinShortSide { get; set; } = 300;
+    public double MinSharpness { get; set; } = 60;
+    public double MinBrightness { get; set; } = 55;
+    public double MaxBrightness { get; set; } = 220;
+    public double MinContrast { get; set; } = 18;
+    public double MaxGlare { get; set; } = 0.03;
 }
 
 public sealed class SecurityOptions

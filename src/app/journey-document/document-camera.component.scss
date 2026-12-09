@@ -1,0 +1,146 @@
+.camera {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  touch-action: none;
+}
+
+video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.camera-guide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 16px 16px 120px;
+  pointer-events: none;
+}
+
+.camera-title,
+.camera-hint {
+  /* acima da sombra da moldura (elemento posicionado) */
+  position: relative;
+  z-index: 1;
+}
+
+.camera-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+/* Moldura no formato do cartão (85,6 × 54 mm); a sombra escurece o resto da imagem */
+.frame {
+  position: relative;
+  width: min(88vw, 560px);
+  aspect-ratio: 1.586;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 14px;
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.55);
+  transition: border-color 0.2s ease;
+}
+
+.frame.good {
+  border-color: #3ddc84;
+}
+
+.corner {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border: 4px solid #fff;
+}
+
+.frame.good .corner {
+  border-color: #3ddc84;
+}
+
+.top-left { top: -4px; left: -4px; border-right: 0; border-bottom: 0; border-top-left-radius: 14px; }
+.top-right { top: -4px; right: -4px; border-left: 0; border-bottom: 0; border-top-right-radius: 14px; }
+.bottom-left { bottom: -4px; left: -4px; border-right: 0; border-top: 0; border-bottom-left-radius: 14px; }
+.bottom-right { bottom: -4px; right: -4px; border-left: 0; border-top: 0; border-bottom-right-radius: 14px; }
+
+.frame-progress {
+  position: absolute;
+  left: 0;
+  bottom: -12px;
+  height: 4px;
+  border-radius: 2px;
+  background: #3ddc84;
+  transition: width 0.15s linear;
+}
+
+.camera-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* altura fixa de duas linhas: a moldura não se move quando a mensagem muda */
+  box-sizing: border-box;
+  width: min(88vw, 340px);
+  min-height: calc(2 * 1.35em + 20px);
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.6);
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.camera-hint.good {
+  background: rgba(17, 120, 70, 0.85);
+}
+
+.camera-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 16px 20px calc(20px + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
+}
+
+.camera-cancel {
+  justify-self: start;
+  padding: 10px 6px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.camera-shutter {
+  width: 72px;
+  height: 72px;
+  border: 5px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.camera-shutter.visible {
+  opacity: 1;
+}
+
+.camera-shutter:disabled {
+  background: rgba(255, 255, 255, 0.15);
+}

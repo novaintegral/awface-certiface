@@ -1,0 +1,28 @@
+<div class="camera" role="dialog" aria-modal="true" [attr.aria-label]="title">
+  <video #video playsinline muted autoplay></video>
+
+  <div class="camera-guide">
+    <p class="camera-title">{{ title }}</p>
+    <div class="frame" #frame [class.good]="good">
+      <span class="corner top-left"></span>
+      <span class="corner top-right"></span>
+      <span class="corner bottom-left"></span>
+      <span class="corner bottom-right"></span>
+      <span class="frame-progress" [style.width.%]="progress * 100"></span>
+    </div>
+    <p class="camera-hint" [class.good]="good" aria-live="polite">{{ hint }}</p>
+  </div>
+
+  <div class="camera-controls">
+    <button type="button" class="camera-cancel" (click)="cancel()">Cancelar</button>
+    <button
+      type="button"
+      class="camera-shutter"
+      [class.visible]="manualAvailable"
+      [disabled]="!ready || !manualAvailable || capturing"
+      (click)="capture()"
+      aria-label="Tirar a foto agora"
+    ></button>
+    <span class="camera-spacer" aria-hidden="true"></span>
+  </div>
+</div>

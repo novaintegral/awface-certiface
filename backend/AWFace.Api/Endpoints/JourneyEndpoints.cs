@@ -173,8 +173,11 @@ public static class JourneyEndpoints
                 return Results.Ok(new
                 {
                     status = "AWAITING_DOCUMENT",
-                    message = "Prova de vida concluída. Envie a foto do documento (frente e verso).",
-                    documentDeadlineAt = journey.DocumentDeadlineAt
+                    message = journey.Tenant.DocumentCaptureMode == DocumentCaptureMode.PDF
+                        ? "Prova de vida concluída. Envie o documento em PDF (frente e verso)."
+                        : "Prova de vida concluída. Envie a foto do documento (frente e verso).",
+                    documentDeadlineAt = journey.DocumentDeadlineAt,
+                    documentCaptureMode = journey.Tenant.DocumentCaptureMode.ToString()
                 });
             }
 
@@ -377,6 +380,7 @@ public static class JourneyEndpoints
             SignedTokenService tokens,
             FaceAssetStorage storage,
             DocumentCaptureService documents,
+            DocumentQualityAnalyzer quality,
             CancellationToken cancellationToken) =>
         {
             if (!EndpointAccess.IsJourneyAuthorized(httpContext, tokens, journeyId))
@@ -390,7 +394,7 @@ public static class JourneyEndpoints
                 return Results.NotFound();
             }
 
-            var closed = DocumentStepClosed(journey);
+            var closed = DocumentStepClosed(journey) ?? ModeNotAllowed(journey, DocumentSource.CAMERA);
             if (closed is not null)
             {
                 return closed;
@@ -419,17 +423,136 @@ public static class JourneyEndpoints
                 return Results.BadRequest(errors);
             }
 
+            // 1.4.0: a foto ilegível (foco, luz, reflexo, resolução) é recusada; o usuário fotografa de novo aquele lado
+            var frontQuality = quality.Analyze(front!);
+            var backQuality = quality.Analyze(back!);
+            if (quality.Enabled)
+            {
+                foreach (var (side, report) in new[] { ("front", frontQuality), ("back", backQuality) })
+                {
+                    if (!report.Accepted)
+                    {
+                        return Results.Json(
+                            new
+                            {
+                                code = "DOCUMENT_QUALITY",
+                                side,
+                                reasons = report.Reasons,
+                                message = DocumentQualityAnalyzer.MessageFor(report.Reasons[0]) +
+                                          (side == "front" ? " (frente do documento)" : " (verso do documento)")
+                            },
+                            statusCode: StatusCodes.Status422UnprocessableEntity);
+                    }
+                }
+            }
+
+            await repository.SetDocumentQualityAsync(
+                journey.Id,
+                new System.Text.Json.Nodes.JsonObject
+                {
+                    ["front"] = System.Text.Json.JsonSerializer.SerializeToNode(frontQuality, QualityJson),
+                    ["back"] = System.Text.Json.JsonSerializer.SerializeToNode(backQuality, QualityJson)
+                },
+                cancellationToken);
+
             var frontAsset = await storage.SaveImageAsync(journey.Tenant.Id, journey.Id, "document-front", front!, cancellationToken);
             var backAsset = await storage.SaveImageAsync(journey.Tenant.Id, journey.Id, "document-back", back!, cancellationToken);
             await repository.UpsertJourneyFaceAssetAsync(journey.Id, journey.Tenant.Id, DocumentCaptureService.FrontAssetType, frontAsset, cancellationToken);
             await repository.UpsertJourneyFaceAssetAsync(journey.Id, journey.Tenant.Id, DocumentCaptureService.BackAssetType, backAsset, cancellationToken);
 
-            if (!await documents.FinalizeAsync(journey.Id, DocumentOutcome.CAPTURED, request.DocumentType, cancellationToken))
+            if (!await documents.FinalizeAsync(
+                    journey.Id, DocumentOutcome.CAPTURED, request.DocumentType, cancellationToken, DocumentSource.CAMERA, DocumentLayout.FRONT_BACK))
             {
                 return DocumentStepAlreadyClosed();
             }
 
             return Results.Ok(new { status = "CAPTURED", documentType = request.DocumentType!.Value.ToString() });
+        });
+
+        // 1.4.0: documento em PDF (1 página com as duas faces, 1 arquivo com 2 páginas ou 2 arquivos de 1 página)
+        group.MapPost("/{journeyId:guid}/document/pdf", async (
+            Guid journeyId,
+            DocumentPdfUploadRequest request,
+            HttpContext httpContext,
+            AwfaceRepository repository,
+            SignedTokenService tokens,
+            FaceAssetStorage storage,
+            DocumentPdfConverter converter,
+            DocumentCaptureService documents,
+            CancellationToken cancellationToken) =>
+        {
+            if (!EndpointAccess.IsJourneyAuthorized(httpContext, tokens, journeyId))
+            {
+                return EndpointAccess.JourneyUnauthorized();
+            }
+
+            var journey = await repository.GetJourneyByIdAsync(journeyId, cancellationToken);
+            if (journey is null)
+            {
+                return Results.NotFound();
+            }
+
+            var closed = DocumentStepClosed(journey) ?? ModeNotAllowed(journey, DocumentSource.PDF);
+            if (closed is not null)
+            {
+                return closed;
+            }
+
+            if (request.DocumentType is null)
+            {
+                return Results.BadRequest(new[] { new { field = "documentType", message = "Informe o tipo de documento: RG ou CNH." } });
+            }
+
+            var files = new List<byte[]>();
+            foreach (var file in request.Files ?? [])
+            {
+                var bytes = DecodePdf(file);
+                if (bytes is null)
+                {
+                    return Results.BadRequest(new[] { new { field = "files", message = "Envie arquivos PDF de até 5 MB." } });
+                }
+
+                files.Add(bytes);
+            }
+
+            var converted = await converter.ConvertAsync(files, cancellationToken);
+            if (!converted.Succeeded)
+            {
+                return Results.BadRequest(new[] { new { field = "files", message = converted.Error } });
+            }
+
+            var frontAsset = await storage.SaveImageAsync(journey.Tenant.Id, journey.Id, "document-front", converted.Front!, cancellationToken);
+            await repository.UpsertJourneyFaceAssetAsync(journey.Id, journey.Tenant.Id, DocumentCaptureService.FrontAssetType, frontAsset, cancellationToken);
+            if (converted.Back is not null)
+            {
+                var backAsset = await storage.SaveImageAsync(journey.Tenant.Id, journey.Id, "document-back", converted.Back, cancellationToken);
+                await repository.UpsertJourneyFaceAssetAsync(journey.Id, journey.Tenant.Id, DocumentCaptureService.BackAssetType, backAsset, cancellationToken);
+            }
+
+            for (var index = 0; index < files.Count; index++)
+            {
+                var pdfAsset = await storage.SavePdfAsync(journey.Tenant.Id, journey.Id, $"document-pdf-{index + 1}", files[index], cancellationToken);
+                await repository.UpsertJourneyFaceAssetAsync(
+                    journey.Id,
+                    journey.Tenant.Id,
+                    index == 0 ? DocumentCaptureService.PdfAssetType : DocumentCaptureService.SecondPdfAssetType,
+                    pdfAsset,
+                    cancellationToken);
+            }
+
+            if (!await documents.FinalizeAsync(
+                    journey.Id, DocumentOutcome.CAPTURED, request.DocumentType, cancellationToken, DocumentSource.PDF, converted.Layout))
+            {
+                return DocumentStepAlreadyClosed();
+            }
+
+            return Results.Ok(new
+            {
+                status = "CAPTURED",
+                documentType = request.DocumentType.Value.ToString(),
+                documentSource = DocumentSource.PDF.ToString(),
+                documentLayout = converted.Layout!.Value.ToString()
+            });
         });
 
         group.MapPost("/{journeyId:guid}/document/decline", async (
@@ -487,6 +610,15 @@ public static class JourneyEndpoints
                 return Results.BadRequest(new { message = "Informe side=FRONT ou side=BACK." });
             }
 
+            if (assetType == DocumentCaptureService.BackAssetType && authorization.Journey!.DocumentLayout == DocumentLayout.SINGLE_PAGE)
+            {
+                return Results.NotFound(new
+                {
+                    code = "DOCUMENT_SINGLE_PAGE",
+                    message = "O documento foi enviado em uma única página com as duas faces: use side=FRONT."
+                });
+            }
+
             var asset = await repository.GetJourneyFaceAssetAsync(journeyId, assetType, cancellationToken);
             if (asset is null)
             {
@@ -505,6 +637,8 @@ public static class JourneyEndpoints
                 journeyId = asset.JourneyId,
                 assetType = asset.AssetType,
                 documentType = journey.DocumentType?.ToString(),
+                documentSource = journey.DocumentSource?.ToString(),
+                documentLayout = journey.DocumentLayout?.ToString(),
                 contentType = asset.ContentType,
                 imageBase64 = Convert.ToBase64String(content.Bytes),
                 encoding = "base64",
@@ -516,6 +650,56 @@ public static class JourneyEndpoints
         });
 
         return app;
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions QualityJson = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    /// <summary>1.4.0: o modo do Tenant não aceita esta forma de envio (câmera ou PDF).</summary>
+    private static IResult? ModeNotAllowed(JourneySession journey, DocumentSource source)
+    {
+        var allowed = journey.Tenant.DocumentCaptureMode switch
+        {
+            DocumentCaptureMode.CAMERA => source == DocumentSource.CAMERA,
+            DocumentCaptureMode.PDF => source == DocumentSource.PDF,
+            _ => true
+        };
+
+        return allowed
+            ? null
+            : Results.Conflict(new
+            {
+                code = "DOCUMENT_MODE_NOT_ALLOWED",
+                message = journey.Tenant.DocumentCaptureMode == DocumentCaptureMode.PDF
+                    ? "Envie o documento em PDF."
+                    : "Envie a foto do documento pela câmera.",
+                documentCaptureMode = journey.Tenant.DocumentCaptureMode.ToString()
+            });
+    }
+
+    /// <summary>PDF em base64 (com ou sem prefixo data:), até o limite do conversor.</summary>
+    private static byte[]? DecodePdf(string? base64)
+    {
+        if (string.IsNullOrWhiteSpace(base64) || base64.Length > (DocumentPdfConverter.MaxPdfBytes / 3 * 4) + 1024)
+        {
+            return null;
+        }
+
+        var value = base64.Trim();
+        var comma = value.IndexOf(',');
+        if (value.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && comma > 0)
+        {
+            value = value[(comma + 1)..];
+        }
+
+        try
+        {
+            var bytes = Convert.FromBase64String(value);
+            return bytes.Length <= DocumentPdfConverter.MaxPdfBytes && DocumentPdfConverter.IsPdf(bytes) ? bytes : null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Etapa de documento fechada ou vencida: 409/410 com código para a tela tratar.</summary>

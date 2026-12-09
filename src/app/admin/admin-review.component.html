@@ -98,7 +98,7 @@
               <div class="col-6 col-xl-3"><span class="form-label d-block">CPF</span>{{ formatCpf(detail.cpf) }}</div>
               <div class="col-6 col-xl-3"><span class="form-label d-block">Nascimento</span>{{ detail.birthDate | date: 'dd/MM/yyyy' }}</div>
               <div class="col-6 col-xl-3"><span class="form-label d-block">Risco</span>{{ riskLabel(detail.riskLevel) }}{{ detail.riskScore != null ? ' (score ' + detail.riskScore + ')' : '' }}</div>
-              <div class="col-6 col-xl-3"><span class="form-label d-block">Documento</span>{{ documentLabel(detail.documentOutcome, detail.documentType) }}</div>
+              <div class="col-6 col-xl-3"><span class="form-label d-block">Documento</span>{{ documentLabel(detail.documentOutcome, detail.documentType) }}{{ detail.documentSource === 'PDF' ? ' · PDF' : '' }}</div>
             </div>
 
             <div class="row g-3 review-images">
@@ -108,14 +108,16 @@
                 <p class="text-muted small" *ngIf="!detail.face">Imagem não disponível.</p>
               </figure>
               <figure class="col-12 col-md-4">
-                <figcaption class="form-label">Documento · frente</figcaption>
+                <figcaption class="form-label">{{ detail.documentLayout === 'SINGLE_PAGE' ? 'Documento · frente e verso (página única)' : 'Documento · frente' }}</figcaption>
                 <img *ngIf="imageSource(detail.documentFront) as src" [src]="src" alt="Frente do documento" />
                 <p class="text-muted small" *ngIf="!detail.documentFront">Não enviado.</p>
+                <p class="text-muted small mb-0" *ngIf="detail.documentQuality?.front as quality">{{ qualityLabel(quality) }}</p>
               </figure>
-              <figure class="col-12 col-md-4">
+              <figure class="col-12 col-md-4" *ngIf="detail.documentLayout !== 'SINGLE_PAGE'">
                 <figcaption class="form-label">Documento · verso</figcaption>
                 <img *ngIf="imageSource(detail.documentBack) as src" [src]="src" alt="Verso do documento" />
                 <p class="text-muted small" *ngIf="!detail.documentBack">Não enviado.</p>
+                <p class="text-muted small mb-0" *ngIf="detail.documentQuality?.back as quality">{{ qualityLabel(quality) }}</p>
               </figure>
             </div>
 

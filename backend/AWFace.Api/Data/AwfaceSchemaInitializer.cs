@@ -326,6 +326,13 @@ public sealed class AwfaceSchemaInitializer
             MigrationSql.VerificationDesk,
             cancellationToken
         );
+        await ApplyMigrationAsync(
+            connection,
+            MigrationSql.DocumentPdfId,
+            MigrationSql.DocumentPdfDescription,
+            MigrationSql.DocumentPdf,
+            cancellationToken
+        );
         _logger.LogInformation("Schema AWFace verificado e migrations aplicadas.");
     }
 
