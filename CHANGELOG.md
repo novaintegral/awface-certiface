@@ -7,6 +7,8 @@ e o projeto utiliza [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+## [1.5.0] - 2026-12-09
+
 ### Alterado
 
 - Documento: só a CNH é aceita (física pela câmera ou CNH Digital em PDF; `RG` responde 400). Botão "Arquivo da CNH
