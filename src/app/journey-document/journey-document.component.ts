@@ -18,6 +18,9 @@ interface SelectedPdf {
 const MAX_PDF_FILES = 2;
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
 
+/** 1.5.0: prazo vencido interrompe a prova de vida, como a recusa da CNH. */
+const PRAZO_VENCIDO_MENSAGEM = 'A prova de vida foi interrompida e não poderá ser retomada. Para assinar, inicie uma nova prova de vida quando estiver com a CNH.';
+
 /** Maior lado da foto enviada; reduz fotos de celular (4000px+) para poucas centenas de KB. */
 const MAX_IMAGE_SIDE = 1600;
 const JPEG_QUALITY = 0.85;
@@ -35,7 +38,8 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
   readonly sides: DocumentSide[] = ['front', 'back'];
   session: AwfaceJourneySession | null = null;
   step: DocumentStep = 'capture';
-  documentType: AwfaceDocumentType | null = null;
+  /** 1.5.0: só a CNH é aceita (física pela câmera ou digital em PDF). */
+  documentType: AwfaceDocumentType | null = 'CNH';
   images: Record<DocumentSide, string | null> = { front: null, back: null };
   processing: Record<DocumentSide, boolean> = { front: false, back: false };
   errorMessage = '';
@@ -141,16 +145,7 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
   }
 
   sideLabel(side: DocumentSide): string {
-    if (side === 'front') {
-      return this.documentType === 'CNH' ? 'Frente da CNH (lado da foto)' : 'Frente do RG (lado da foto)';
-    }
-
-    return this.documentType === 'CNH' ? 'Verso da CNH' : 'Verso do RG (lado dos dados)';
-  }
-
-  selectType(type: AwfaceDocumentType): void {
-    this.documentType = type;
-    this.errorMessage = '';
+    return side === 'front' ? 'Frente da CNH (lado da foto)' : 'Verso da CNH';
   }
 
   selectMethod(method: AwfaceDocumentSource): void {
@@ -321,8 +316,8 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
       next: () => {
         this.stopCountdown();
         this.awfaceService.saveCompletionResult({
-          status: 'PENDING',
-          message: 'Registramos que você está sem o documento. O processo seguirá para análise.',
+          status: 'FAILED',
+          message: 'Prova de vida interrompida. Para assinar, inicie uma nova prova de vida quando estiver com a CNH.',
         });
         this.goToCompletion();
       },
@@ -337,7 +332,7 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
   private handleError(error: HttpErrorResponse): void {
     const code = error?.error?.code;
     if (error.status === 410 || code === 'DOCUMENT_TIMEOUT') {
-      this.close('O prazo para enviar o documento terminou', 'O processo seguirá para análise.', true);
+      this.close('O prazo para enviar a CNH terminou', PRAZO_VENCIDO_MENSAGEM, true);
       return;
     }
 
@@ -402,7 +397,7 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
 
     this.remainingSeconds = Math.max(0, Math.ceil((this.deadline - Date.now()) / 1000));
     if (this.remainingSeconds === 0 && this.step !== 'closed') {
-      this.close('O prazo para enviar o documento terminou', 'O processo seguirá para análise.', true);
+      this.close('O prazo para enviar a CNH terminou', PRAZO_VENCIDO_MENSAGEM, true);
     }
   }
 
@@ -419,7 +414,8 @@ export class JourneyDocumentComponent implements OnInit, OnDestroy {
     this.closedTitle = title;
     this.closedMessage = message;
     if (redirect) {
-      this.awfaceService.saveCompletionResult({ status: 'PENDING', message });
+      // 1.5.0: sem a CNH no prazo, a prova de vida é interrompida (como na recusa)
+      this.awfaceService.saveCompletionResult({ status: 'FAILED', message });
       this.redirectTimer = setTimeout(() => this.goToCompletion(), 4000);
     }
   }

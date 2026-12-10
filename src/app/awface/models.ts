@@ -164,7 +164,8 @@ export interface AwfaceAdminUser {
 /** 1.3.0: Mesa de Verificação. */
 export type AwfaceReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type AwfaceReviewVerdict = 'APPROVED' | 'REJECTED';
-export type AwfaceReviewAction = 'RELEASE' | 'AUTO_SIGN';
+/** UNBLOCK (1.5.0): alto risco, nova tentativa liberada pela Mesa. */
+export type AwfaceReviewAction = 'RELEASE' | 'AUTO_SIGN' | 'UNBLOCK';
 
 export interface AwfaceReviewQueueItem {
   journeyId: string;

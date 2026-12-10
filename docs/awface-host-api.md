@@ -292,8 +292,10 @@ Resultado padronizado (1.2.0), igual para qualquer provedor:
 - `documentSource` e `documentLayout` (1.4.0, só quando capturado): `CAMERA` ou `PDF`; `FRONT_BACK` ou
   `SINGLE_PAGE` (frente e verso na mesma página do PDF, sem verso separado em `document-image`).
 
-O documento é pedido quando a prova de vida é aprovada com `riskLevel = MEDIUM` (pela `riskVariant` da jornada)
-ou quando a jornada é `LIVENESS_FACE_BUREAU_DOCUMENT`. Nesses casos o webhook fica retido
+O documento é pedido quando a prova de vida é aprovada com `riskLevel = MEDIUM` ou `HIGH` (1.5.0) com a Mesa habilitada
+no Tenant, ou quando a jornada é `LIVENESS_FACE_BUREAU_DOCUMENT`. Desde 1.5.0 só a CNH é aceita (`documentType = CNH`;
+`RG` responde 400). Se o titular informar que não está com a CNH (`documentOutcome = DECLINED`) ou o prazo vencer
+(`TIMEOUT`), a prova de vida é interrompida: não há revisão da Mesa e o Host deve exigir uma nova jornada de prova de vida. Nesses casos o webhook fica retido
 e é enviado uma única vez, ao final da etapa de documento, já com o resultado da biometria completo.
 Reprovações (`FAILED`, `SPOOF_SUSPECTED`) continuam saindo na hora, sem etapa de documento.
 
@@ -312,12 +314,18 @@ Com a Mesa habilitada no Tenant (admin, aba Risco), a jornada **aprovada com `ri
 depois da etapa de documento. O AWFace decide sobre a identidade; o Host aplica a consequência (liberar a assinatura,
 assinar pelo signatário, bloquear). Sem a Mesa habilitada, nada muda: o Host recebe o risco médio e decide sozinho.
 
+**1.5.0 — risco alto.** A jornada aprovada com `riskLevel = HIGH` também pede a CNH e entra em revisão, com
+`review.purpose = UNBLOCK`. O Host bloqueia a assinatura (regra dele); a Mesa decide se libera uma nova tentativa:
+`APPROVED` sai com `action = UNBLOCK` (o Host desbloqueia o signatário, que faz uma nova jornada de prova de vida) e
+`REJECTED` mantém o bloqueio. A escolha `RELEASE`/`AUTO_SIGN` não se aplica ao risco alto (`actionRequired = false`).
+Revisões de risco médio saem com `purpose = RELEASE`. Sem a CNH (`documentOutcome = DECLINED` ou `TIMEOUT`) não há revisão.
+
 ### 5.1 Início da revisão
 
 O webhook `journey.completed` sai normalmente, com o bloco `review`:
 
 ```json
-"review": { "status": "PENDING", "round": 1, "actionRequired": false }
+"review": { "status": "PENDING", "round": 1, "actionRequired": false, "purpose": "RELEASE" }
 ```
 
 `review` é `null` quando a jornada não entrou na Mesa. Com `status = PENDING`, o Host aguarda o veredito.
@@ -386,7 +394,8 @@ os demais, só os atribuídos no cadastro de usuários.
 | `GET /api/awface/review/indicators?from=&to=` | Pendências e decisões por Tenant (e por analista, para supervisor e administrador); padrão: últimos 30 dias |
 
 No veredito, `analyst` é obrigatório só na Mesa externa; para usuários do AWFace vale o nome do cadastro (ou o e-mail).
-`action` é obrigatória na aprovação de jornada com `actionRequired`. `400` para dados inválidos, `404` para jornada
+`action` é obrigatória na aprovação de jornada com `actionRequired` (risco médio); no risco alto o AWFace usa `UNBLOCK`
+na aprovação. O `journey.review_completed` traz `riskLevel` na raiz e `review.purpose`. `400` para dados inválidos, `404` para jornada
 fora do escopo, `409` para revisão já decidida.
 
 ## Erros

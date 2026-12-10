@@ -333,6 +333,13 @@ public sealed class AwfaceSchemaInitializer
             MigrationSql.DocumentPdf,
             cancellationToken
         );
+        await ApplyMigrationAsync(
+            connection,
+            MigrationSql.HighRiskReviewId,
+            MigrationSql.HighRiskReviewDescription,
+            MigrationSql.HighRiskReview,
+            cancellationToken
+        );
         _logger.LogInformation("Schema AWFace verificado e migrations aplicadas.");
     }
 

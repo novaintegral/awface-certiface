@@ -298,9 +298,10 @@
                 <label class="form-check-label" for="reviewEnabled">Mesa de Verificação habilitada</label>
               </div>
               <div class="form-text">
-                Com a Mesa habilitada, a jornada aprovada com risco médio entra em revisão: o webhook de conclusão sai com
-                <code>review.status = PENDING</code> e o veredito chega depois em <code>journey.review_completed</code>.
-                Sem a Mesa, o sistema de origem decide sozinho o risco médio. Salve o tenant para aplicar.
+                Com a Mesa habilitada, a jornada aprovada com risco médio ou alto pede a CNH e entra em revisão: o webhook de
+                conclusão sai com <code>review.status = PENDING</code> e o veredito chega depois em <code>journey.review_completed</code>.
+                No risco alto, o sistema de origem bloqueia a assinatura e a Mesa pode liberar uma nova tentativa.
+                Sem a Mesa, o sistema de origem decide sozinho. Salve o tenant para aplicar.
               </div>
             </div>
 

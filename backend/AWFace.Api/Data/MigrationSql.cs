@@ -281,4 +281,23 @@ public static class MigrationSql
         alter table awface_liveness_journey
             add constraint ck_awface_journey_document_layout check (document_layout is null or document_layout in ('FRONT_BACK', 'SINGLE_PAGE'));
         """;
+
+    public const string HighRiskReviewId = "202612090001_high_risk_review";
+    public const string HighRiskReviewDescription =
+        "Mesa de Verificação: revisão do risco alto, com a ação UNBLOCK (liberar nova tentativa).";
+
+    /// <summary>
+    /// 1.5.0 - Mantido em sincronia com docker/postgres/migrations/202612090001_high_risk_review.sql.
+    /// A ação do veredito passa a aceitar UNBLOCK (o check original foi criado sem nome explícito).
+    /// </summary>
+    public const string HighRiskReview = """
+        alter table awface_journey_review
+            drop constraint if exists awface_journey_review_action_check;
+
+        alter table awface_journey_review
+            drop constraint if exists ck_awface_journey_review_action;
+
+        alter table awface_journey_review
+            add constraint ck_awface_journey_review_action check (action is null or action in ('RELEASE', 'AUTO_SIGN', 'UNBLOCK'));
+        """;
 }

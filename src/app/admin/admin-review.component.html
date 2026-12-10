@@ -67,7 +67,8 @@
                 <span>{{ item.startedAt | date: 'dd/MM HH:mm' }}</span>
                 <span [class.text-success]="item.documentCaptured">{{ item.documentCaptured ? 'Com documento' : 'Sem documento' }}</span>
                 <span *ngIf="item.round > 1">Rodada {{ item.round }}</span>
-                <span *ngIf="item.actionRequired">Mesa escolhe a ação</span>
+                <span *ngIf="item.riskLevel === 'HIGH'" class="text-danger">Bloqueada · liberar nova tentativa?</span>
+                <span *ngIf="item.actionRequired && item.riskLevel !== 'HIGH'">Mesa escolhe a ação</span>
               </span>
             </button>
           </div>
@@ -134,18 +135,24 @@
             <form class="form-section" (ngSubmit)="decide()" *ngIf="detail.reviewStatus === 'PENDING'">
               <div class="section-title"><h3>Veredito</h3></div>
 
+              <!-- 1.5.0: alto risco — o sistema de origem já bloqueou a assinatura; a Mesa decide se libera nova tentativa -->
+              <p class="credential-card mb-3" *ngIf="highRisk">
+                Risco alto: a assinatura deste signatário está bloqueada no sistema de origem. Se a identidade conferir, libere
+                uma nova tentativa — o signatário fará uma nova prova de vida. Para manter o bloqueio, informe a justificativa.
+              </p>
+
               <div class="d-flex flex-wrap gap-3 mb-3">
                 <div class="form-check">
                   <input class="form-check-input" type="radio" id="verdictApproved" name="verdict" value="APPROVED" [(ngModel)]="verdict" />
-                  <label class="form-check-label" for="verdictApproved">Aprovar</label>
+                  <label class="form-check-label" for="verdictApproved">{{ highRisk ? 'Desbloquear para nova tentativa' : 'Aprovar' }}</label>
                 </div>
                 <div class="form-check">
                   <input class="form-check-input" type="radio" id="verdictRejected" name="verdict" value="REJECTED" [(ngModel)]="verdict" />
-                  <label class="form-check-label" for="verdictRejected">Reprovar</label>
+                  <label class="form-check-label" for="verdictRejected">{{ highRisk ? 'Manter o bloqueio' : 'Reprovar' }}</label>
                 </div>
               </div>
 
-              <div class="credential-card" *ngIf="verdict === 'APPROVED' && detail.actionRequired">
+              <div class="credential-card" *ngIf="verdict === 'APPROVED' && detail.actionRequired && !highRisk">
                 <p class="mb-2">O sistema de origem pediu que a Mesa escolha o que acontece na aprovação:</p>
                 <div class="form-check">
                   <input class="form-check-input" type="radio" id="actionRelease" name="action" value="RELEASE" [(ngModel)]="action" />

@@ -262,3 +262,49 @@ button.capture-box {
   font-size: 0.92rem;
   line-height: 1.45;
 }
+
+/* 1.5.0 - recusa do documento interrompe a prova de vida */
+.decline {
+  margin-top: 24px;
+  padding: 22px 18px;
+  border: 2px solid #b42318;
+  border-radius: 14px;
+  background: #fef3f2;
+  color: #4a1410;
+  text-align: center;
+}
+
+.decline h2 {
+  margin: 8px 0 12px;
+  color: #b42318;
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+
+.decline p {
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+
+.decline-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: #b42318;
+  color: #fff;
+  font-size: 1.6rem;
+  font-weight: 900;
+}
+
+.danger-action {
+  width: 100%;
+  padding: 14px 18px;
+  border: 2px solid #b42318;
+  border-radius: 10px;
+  background: #fff;
+  color: #b42318;
+  font-weight: 800;
+}

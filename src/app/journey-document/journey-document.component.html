@@ -5,9 +5,9 @@
     <ng-container *ngIf="step !== 'closed'">
       <p class="eyebrow">Prova de vida concluída</p>
       <h1>{{ method === 'CAMERA' ? 'Agora, fotografe seu documento' : 'Agora, envie seu documento' }}</h1>
-      <p class="lead" *ngIf="method === 'CAMERA'">Use o RG ou a CNH física. Fotografe a frente e o verso, sobre uma superfície lisa e bem iluminada.</p>
-      <p class="lead" *ngIf="method === 'PDF'">Envie o RG ou a CNH em PDF, com a frente e o verso legíveis.</p>
-      <p class="lead" *ngIf="captureMode === 'CAMERA_OR_PDF' && !method">Use o RG ou a CNH: tire foto da frente e do verso ou envie o documento em PDF.</p>
+      <p class="lead" *ngIf="method === 'CAMERA'">Use a CNH física. Fotografe a frente e o verso, sobre uma superfície lisa e bem iluminada.</p>
+      <p class="lead" *ngIf="method === 'PDF'">Envie o arquivo da CNH Digital (PDF), com a frente e o verso legíveis.</p>
+      <p class="lead" *ngIf="captureMode === 'CAMERA_OR_PDF' && !method">Tire foto da frente e do verso da CNH física ou envie o arquivo da CNH Digital (PDF).</p>
 
       <p class="countdown" *ngIf="remainingSeconds !== null" [class.low]="lowTime" aria-live="polite">
         Tempo restante: <strong>{{ remainingLabel }}</strong>
@@ -15,18 +15,12 @@
     </ng-container>
 
     <ng-container *ngIf="step === 'capture' || step === 'sending'">
-      <fieldset class="type-choice" [disabled]="step === 'sending'">
-        <legend>Qual documento você vai enviar?</legend>
-        <button type="button" [class.selected]="documentType === 'RG'" (click)="selectType('RG')">RG</button>
-        <button type="button" [class.selected]="documentType === 'CNH'" (click)="selectType('CNH')">CNH</button>
-      </fieldset>
-
       <p class="lead" *ngIf="!captureMode">Carregando…</p>
 
       <fieldset class="type-choice" *ngIf="documentType && canChooseMethod" [disabled]="step === 'sending'">
         <legend>Como você quer enviar?</legend>
         <button type="button" [class.selected]="method === 'CAMERA'" (click)="selectMethod('CAMERA')">Tirar foto</button>
-        <button type="button" [class.selected]="method === 'PDF'" (click)="selectMethod('PDF')">Arquivo PDF</button>
+        <button type="button" [class.selected]="method === 'PDF'" (click)="selectMethod('PDF')">Arquivo da CNH Digital (PDF)</button>
       </fieldset>
 
       <div class="pdf-upload" *ngIf="documentType && method === 'PDF'">
@@ -91,11 +85,18 @@
       </div>
     </ng-container>
 
-    <div class="decline" *ngIf="step === 'confirmDecline'">
-      <p>Sem o documento, o processo seguirá para análise manual e pode demorar mais. Deseja continuar sem enviar?</p>
+    <!-- 1.5.0: sem a CNH não há como seguir; deixar claro que a prova de vida será interrompida de vez -->
+    <div class="decline" *ngIf="step === 'confirmDecline'" role="alertdialog" aria-labelledby="declineTitle" aria-describedby="declineText">
+      <div class="decline-icon" aria-hidden="true">!</div>
+      <h2 id="declineTitle">Esta prova de vida será interrompida</h2>
+      <div id="declineText">
+        <p>Sem a CNH, não é possível concluir esta prova de vida.</p>
+        <p><strong>Se você encerrar agora, este processo não poderá ser retomado.</strong> Para assinar, será preciso
+          fazer uma nova prova de vida, desde o início, quando estiver com a CNH.</p>
+      </div>
       <div class="actions">
-        <button type="button" class="primary-action" (click)="cancelDecline()">Vou fotografar o documento</button>
-        <button type="button" class="secondary-action" (click)="confirmDecline()">Continuar sem o documento</button>
+        <button type="button" class="primary-action" (click)="cancelDecline()">Voltar e enviar a CNH</button>
+        <button type="button" class="danger-action" (click)="confirmDecline()">Encerrar esta prova de vida</button>
       </div>
     </div>
 

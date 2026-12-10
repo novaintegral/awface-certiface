@@ -7,6 +7,17 @@ e o projeto utiliza [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+### Alterado
+
+- Documento: só a CNH é aceita (física pela câmera ou CNH Digital em PDF; `RG` responde 400). Botão "Arquivo da CNH
+  Digital (PDF)".
+- "Não estou com o documento agora": a tela deixa claro que a prova de vida será interrompida e não poderá ser
+  retomada; não existe mais "Continuar sem o documento". A recusa (`DECLINED`) e o prazo vencido (`TIMEOUT`) interrompem
+  a prova de vida da mesma forma: não abrem revisão da Mesa e a conclusão
+  informa `FAILED`.
+- Risco alto com a Mesa habilitada: pede a CNH e entra na Mesa (`review.purpose = UNBLOCK`); o analista desbloqueia
+  para nova tentativa (`action = UNBLOCK`) ou mantém o bloqueio. Migração `202612090001_high_risk_review`.
+
 ## [1.4.0] - 2026-12-08
 
 ### Adicionado

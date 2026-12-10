@@ -22,7 +22,20 @@ public enum ReviewVerdict
 public enum ReviewAction
 {
     RELEASE,
-    AUTO_SIGN
+    AUTO_SIGN,
+
+    /// <summary>
+    /// 1.5.0: alto risco. O host já bloqueou a assinatura; a Mesa libera o signatário para uma nova tentativa (nova
+    /// jornada de prova de vida). Só existe na aprovação de jornada com risco alto.
+    /// </summary>
+    UNBLOCK
+}
+
+/// <summary>1.5.0: para que serve a revisão — liberar a assinatura (risco médio) ou uma nova tentativa (risco alto).</summary>
+public static class ReviewPurpose
+{
+    public const string RELEASE = "RELEASE";
+    public const string UNBLOCK = "UNBLOCK";
 }
 
 /// <summary>Papel do usuário do AWFace. ADMIN vê todos os Tenants; os demais, só os atribuídos.</summary>

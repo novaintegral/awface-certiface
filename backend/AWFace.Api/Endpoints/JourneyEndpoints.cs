@@ -181,6 +181,19 @@ public static class JourneyEndpoints
                 });
             }
 
+            // 1.5.0: a CNH não foi enviada (recusa do titular ou prazo vencido): a prova de vida foi interrompida e não pode
+            // ser retomada
+            if (journey.DocumentOutcome is DocumentOutcome.DECLINED or DocumentOutcome.TIMEOUT)
+            {
+                return Results.Ok(new
+                {
+                    status = "FAILED",
+                    message = journey.DocumentOutcome == DocumentOutcome.TIMEOUT
+                        ? "O prazo para enviar a CNH terminou e a prova de vida foi interrompida. Para assinar, inicie uma nova prova de vida."
+                        : "Prova de vida interrompida. Para assinar, inicie uma nova prova de vida quando estiver com a CNH."
+                });
+            }
+
             var currentSubmission = string.IsNullOrWhiteSpace(journey.Appkey)
                 ? null
                 : await repository.GetLivenessSubmissionAsync(journey.Appkey, cancellationToken);
@@ -401,9 +414,9 @@ public static class JourneyEndpoints
             }
 
             var errors = new List<object>();
-            if (request.DocumentType is null)
+            if (request.DocumentType != DocumentType.CNH)
             {
-                errors.Add(new { field = "documentType", message = "Informe o tipo de documento: RG ou CNH." });
+                errors.Add(new { field = "documentType", message = OnlyCnhMessage });
             }
 
             var front = FaceAssetStorage.TryDecodeUserImage(request.Front, DocumentCaptureService.MaxImageBytes);
@@ -498,9 +511,9 @@ public static class JourneyEndpoints
                 return closed;
             }
 
-            if (request.DocumentType is null)
+            if (request.DocumentType != DocumentType.CNH)
             {
-                return Results.BadRequest(new[] { new { field = "documentType", message = "Informe o tipo de documento: RG ou CNH." } });
+                return Results.BadRequest(new[] { new { field = "documentType", message = OnlyCnhMessage } });
             }
 
             var files = new List<byte[]>();
@@ -651,6 +664,9 @@ public static class JourneyEndpoints
 
         return app;
     }
+
+    /// <summary>1.5.0: só a CNH é aceita (o RG continua no histórico das jornadas anteriores).</summary>
+    private const string OnlyCnhMessage = "Envie a CNH (física ou digital). O RG não é aceito.";
 
     private static readonly System.Text.Json.JsonSerializerOptions QualityJson = new(System.Text.Json.JsonSerializerDefaults.Web);
 

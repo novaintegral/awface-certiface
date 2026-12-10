@@ -143,8 +143,16 @@ public sealed class VerificationDeskService
             errors.Add(new { field = "justification", message = $"A justificativa deve ter até {MaxJustificationLength} caracteres." });
         }
 
-        var action = request.Verdict == ReviewVerdict.APPROVED && journey.ReviewActionRequired ? request.Action : null;
-        if (request.Verdict == ReviewVerdict.APPROVED && journey.ReviewActionRequired && action is null)
+        // 1.5.0: no risco alto, aprovar = liberar nova tentativa (UNBLOCK); a escolha RELEASE/AUTO_SIGN não se aplica
+        var highRisk = journey.RiskLevel == RiskLevel.HIGH;
+        var action = request.Verdict != ReviewVerdict.APPROVED
+            ? null
+            : highRisk ? ReviewAction.UNBLOCK : journey.ReviewActionRequired ? request.Action : null;
+        if (!highRisk && action == ReviewAction.UNBLOCK)
+        {
+            errors.Add(new { field = "action", message = "UNBLOCK só se aplica a jornadas de risco alto." });
+        }
+        else if (request.Verdict == ReviewVerdict.APPROVED && !highRisk && journey.ReviewActionRequired && action is null)
         {
             errors.Add(new { field = "action", message = "Esta jornada pede a escolha da Mesa: informe RELEASE (liberar) ou AUTO_SIGN (assinar)." });
         }
@@ -169,8 +177,10 @@ public sealed class VerificationDeskService
             ["tenantId"] = journey.Tenant.Id.ToString(),
             ["idExternoCliente"] = journey.Subject.ExternalClientId,
             ["appkey"] = journey.Appkey,
+            ["riskLevel"] = journey.RiskLevel?.ToString(),
             ["review"] = new JsonObject
             {
+                ["purpose"] = highRisk ? ReviewPurpose.UNBLOCK : ReviewPurpose.RELEASE,
                 ["status"] = verdict.ToString(),
                 ["round"] = journey.ReviewRound,
                 ["verdict"] = verdict.ToString(),

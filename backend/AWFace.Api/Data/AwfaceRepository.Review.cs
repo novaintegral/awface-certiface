@@ -15,16 +15,26 @@ public sealed partial class AwfaceRepository
 
     /// <summary>
     /// Abre a primeira rodada de revisão dentro da transação que encerra a jornada. Devolve o bloco "review" do webhook
-    /// de conclusão: status PENDING quando o Tenant tem a Mesa habilitada e a prova de vida foi aprovada com risco médio.
+    /// de conclusão: status PENDING quando o Tenant tem a Mesa habilitada e a prova de vida foi aprovada com risco médio
+    /// (purpose RELEASE: liberar a assinatura) ou alto (1.5.0, purpose UNBLOCK: o host bloqueia e a Mesa pode liberar
+    /// uma nova tentativa). Sem revisão quando o documento não foi enviado — recusa do titular ou prazo vencido: a prova de
+    /// vida foi interrompida.
     /// </summary>
     internal static async Task<JsonObject?> StartReviewIfEligibleAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid journeyId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DocumentOutcome? documentOutcome = null)
     {
+        if (documentOutcome is DocumentOutcome.DECLINED or DocumentOutcome.TIMEOUT)
+        {
+            return null;
+        }
+
         Guid tenantId;
         bool actionRequired;
+        string riskLevel;
         await using (var command = connection.CreateCommand())
         {
             command.Transaction = transaction;
@@ -41,8 +51,8 @@ public sealed partial class AwfaceRepository
                   and t.review_enabled
                   and j.review_status is null
                   and j.liveness_result = 'PASSED'
-                  and j.risk_level = 'MEDIUM'
-                returning j.tenant_id, j.review_action_required
+                  and j.risk_level in ('MEDIUM', 'HIGH')
+                returning j.tenant_id, j.review_action_required, j.risk_level
                 """;
             command.Parameters.AddWithValue("id", journeyId);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -53,6 +63,7 @@ public sealed partial class AwfaceRepository
 
             tenantId = reader.GetGuid(0);
             actionRequired = reader.GetBoolean(1);
+            riskLevel = reader.GetString(2);
         }
 
         await using (var insert = connection.CreateCommand())
@@ -72,7 +83,9 @@ public sealed partial class AwfaceRepository
         {
             ["status"] = ReviewStatus.PENDING.ToString(),
             ["round"] = 1,
-            ["actionRequired"] = actionRequired
+            // Alto risco: a Mesa não escolhe ação de liberação; ela decide se libera uma nova tentativa
+            ["actionRequired"] = actionRequired && riskLevel == nameof(RiskLevel.MEDIUM),
+            ["purpose"] = riskLevel == nameof(RiskLevel.HIGH) ? ReviewPurpose.UNBLOCK : ReviewPurpose.RELEASE
         };
     }
 

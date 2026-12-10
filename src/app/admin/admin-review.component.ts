@@ -163,7 +163,7 @@ export class AdminReviewComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (this.verdict === 'APPROVED' && this.detail.actionRequired && !this.action) {
+    if (this.verdict === 'APPROVED' && this.detail.actionRequired && !this.highRisk && !this.action) {
       this.error = 'Esta jornada pede a escolha da Mesa: liberar a assinatura ou assinar pelo signatário.';
       return;
     }
@@ -172,12 +172,16 @@ export class AdminReviewComponent implements OnInit, OnDestroy {
     const journeyId = this.detail.journeyId;
     this.awfaceService.decideReview(journeyId, {
       verdict: this.verdict,
-      action: this.verdict === 'APPROVED' && this.detail.actionRequired ? this.action || undefined : undefined,
+      action: this.verdict === 'APPROVED' && this.detail.actionRequired && !this.highRisk ? this.action || undefined : undefined,
       justification: this.justification.trim() || undefined,
     }).subscribe({
       next: () => {
         this.saving = false;
-        this.message = this.verdict === 'APPROVED' ? 'Aprovação registrada e enviada ao sistema de origem.' : 'Reprovação registrada e enviada ao sistema de origem.';
+        this.message = this.highRisk
+          ? this.verdict === 'APPROVED'
+            ? 'Desbloqueio registrado: o sistema de origem libera uma nova tentativa ao signatário.'
+            : 'Bloqueio mantido e informado ao sistema de origem.'
+          : this.verdict === 'APPROVED' ? 'Aprovação registrada e enviada ao sistema de origem.' : 'Reprovação registrada e enviada ao sistema de origem.';
         this.items = this.items.filter(item => item.journeyId !== journeyId);
         this.detail = null;
         this.resetForm();
@@ -222,12 +226,19 @@ export class AdminReviewComponent implements OnInit, OnDestroy {
     return outcome === 'DECLINED' ? 'Recusado pelo titular' : outcome === 'TIMEOUT' ? 'Prazo vencido' : 'Não pedido';
   }
 
+  /** 1.5.0: jornada de risco alto (a Mesa decide se libera nova tentativa). */
+  get highRisk(): boolean {
+    return this.detail?.riskLevel === 'HIGH';
+  }
+
   verdictLabel(verdict?: string): string {
     return verdict === 'APPROVED' ? 'Aprovada' : verdict === 'REJECTED' ? 'Reprovada' : 'Em análise';
   }
 
   actionLabel(action?: string): string {
-    return action === 'RELEASE' ? 'liberar a assinatura' : action === 'AUTO_SIGN' ? 'assinar pelo signatário' : '';
+    return action === 'RELEASE' ? 'liberar a assinatura'
+      : action === 'AUTO_SIGN' ? 'assinar pelo signatário'
+        : action === 'UNBLOCK' ? 'nova tentativa liberada' : '';
   }
 
   logout(): void {
